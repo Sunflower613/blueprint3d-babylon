@@ -341,6 +341,7 @@ export class EditorFacade {
     if (normType === 'openings') return this._document.getOpeningElevationOffset(entity);
     if (normType === 'fences') return this._document.getFenceElevationOffset(entity);
     if (normType === 'stairs') return this._document.getStairsElevationOffset(entity);
+    if (normType === 'walls') return this._document.getWallElevationOffset(entity.id);
     if (normType === 'items') return this._document.getItemRoomElevationOffset(entity);
     return 0;
   }
@@ -897,9 +898,11 @@ export class EditorFacade {
         this._document.updateItem(id, transform);
       } else if (normType === 'rooms') {
         const moveItems = transform.moveItems !== false;
+        const mergeSharedWalls = !!transform.mergeSharedWalls;
         const patch = { ...transform };
         delete patch.moveItems;
-        this._document.updateRoom(id, patch, { moveItems, rebuild: false });
+        delete patch.mergeSharedWalls;
+        this._document.updateRoom(id, patch, { moveItems, mergeSharedWalls, rebuild: false });
       } else if (normType === 'walls') {
         this._document.updateWall(id, transform);
       } else if (normType === 'fences') {

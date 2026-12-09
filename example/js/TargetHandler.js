@@ -118,7 +118,8 @@ export function pickColorFromContextMenu(target) {
 export function showObjectContextMenu(target, clientX, clientY) {
   if (!isAllowedTarget(target)) return;
   const isRotatable = ['item', 'roof', 'stairs', 'opening', 'fence_gate', 'fence', 'wall', 'room'].includes(target.type);
-  const isMirrorable = ['item', 'roof', 'stairs', 'opening', 'fence_gate', 'fence'].includes(target.type);
+  const isRightTriangleWall = target.type === 'wall' && ctx.testMap.getEntity('wall', target.id)?.shape === 'right-triangle';
+  const isMirrorable = ['item', 'roof', 'stairs', 'opening', 'fence_gate', 'fence'].includes(target.type) || isRightTriangleWall;
   const isSwitchable = isSwitchableTarget(target);
   const isLighting = isLightingTarget(target);
   const seasonalMeta = getSeasonalItemMeta(target);
@@ -497,6 +498,14 @@ export function mirrorTarget(target) {
         }
       });
     }
+  } else if (target.type === 'wall') {
+    const wall = ctx.testMap.getEntity('wall', target.id);
+    if (wall && wall.shape === 'right-triangle') {
+      ctx.testMap.executeCommand('updateWall', {
+        wallId: target.id,
+        patch: { mirrored: !wall.mirrored }
+      });
+    }
   }
   ctx.refreshShadows();
   ctx.updateEditor();
@@ -633,6 +642,10 @@ export function copyTarget(target) {
         ctx.testMap.executeCommand('updateWall', {
           wallId: copy.id,
           patch: {
+            shape: wall.shape,
+            mirrored: wall.mirrored,
+            elevation: wall.elevation,
+            height: wall.height,
             color: wall.color,
             material: wall.material,
             materialFront: wall.materialFront,

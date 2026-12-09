@@ -31,10 +31,14 @@ export function intersectWallPlanes(ray, walls, { floorY = 0, wallHeight = 2.8 }
     const y = ray.origin.y + ray.direction.y * distance;
     const z = ray.origin.z + ray.direction.z * distance;
     const segmentT = ((x - x1) * dx + (z - z1) * dz) / (length * length);
-    const baseY = Number(wall.elevation ?? floorY);
-    const height = Number(wall.height ?? wallHeight);
+    const baseY = floorY + Math.max(0, Number(wall.elevation || 0));
+    const height = Number(wall.height) > 0 ? Number(wall.height) : Number(wallHeight);
     if (segmentT < -1e-5 || segmentT > 1 + 1e-5) continue;
-    if (y < baseY - 1e-5 || y > baseY + height + 1e-5) continue;
+    const clampedT = Math.max(0, Math.min(1, segmentT));
+    const maxLocalHeight = wall.shape === 'right-triangle'
+      ? (wall.mirrored ? height * clampedT : height * (1 - clampedT))
+      : height;
+    if (y < baseY - 1e-5 || y > baseY + maxLocalHeight + 1e-5) continue;
     if (nearest && distance >= nearest.distance) continue;
 
     const cameraSide = ((ray.origin.x - x) * normalX + (ray.origin.z - z) * normalZ) >= 0 ? 1 : -1;

@@ -64,13 +64,18 @@ function applyPreviewStyle(type, id) {
   });
 }
 
-function getInitialBuildingPos() {
+function getInitialBuildingPos(mode = '') {
   const initialPoint = Context.getPlacementInitialPoint
     ? Context.getPlacementInitialPoint()
     : { x: 0, z: 0 };
-  const snapped = Context.snapWorldPoint
-    ? Context.snapWorldPoint(initialPoint)
-    : initialPoint;
+  const isRoof = mode.startsWith('add-roof') || mode === 'add-roof';
+  const snapped = isRoof
+    ? (Context.snapWallRoofPoint
+      ? Context.snapWallRoofPoint(initialPoint)
+      : Topology.snapWallRoofPoint(initialPoint, Context.snapEnabled))
+    : (Context.snapWorldPoint
+      ? Context.snapWorldPoint(initialPoint)
+      : initialPoint);
   return { x: snapped.x, z: snapped.z };
 }
 
@@ -81,7 +86,7 @@ export function startBuildingPlacement(mode) {
   const map = Context.testMap;
   if (!map) return false;
 
-  const pos = getInitialBuildingPos();
+  const pos = getInitialBuildingPos(mode);
   let entityType = null;
   let entity = null;
 
@@ -90,11 +95,13 @@ export function startBuildingPlacement(mode) {
       entityType = 'room';
       const shape = mode === 'add-room' ? 'square' : mode.replace('add-room-', '') || 'square';
       const roomCounter = Context.roomCounter || 1;
+      // 放置预览阶段先独立生成完整自有墙，避免初始预览点恰好与已有墙重合导致拖开后缺墙
       entity = map.executeCommand('addRoom', {
         x: pos.x,
         z: pos.z,
         shape: shape,
-        name: `新房间 ${roomCounter}`
+        name: `新房间 ${roomCounter}`,
+        independentWalls: true
       });
     } else if (mode.startsWith('add-door') || mode.startsWith('add-window') || mode === 'add-door' || mode === 'add-window') {
       entityType = 'opening';
@@ -238,7 +245,9 @@ export function updateBuildingPlacement(point, pickTarget = null) {
       const snapped = Context.snapWorldPoint ? Context.snapWorldPoint({ x: point.x, z: point.z }) : point;
       map.updateEntityPreview('room', id, { x: snapped.x, z: snapped.z, moveItems: false });
     } else if (type === 'roof') {
-      const snapped = Context.snapWorldPoint ? Context.snapWorldPoint({ x: point.x, z: point.z }) : point;
+      const snapped = Context.snapWallRoofPoint
+        ? Context.snapWallRoofPoint({ x: point.x, z: point.z })
+        : Topology.snapWallRoofPoint({ x: point.x, z: point.z }, Context.snapEnabled);
       const room = map.getRoomAt(snapped.x, snapped.z) || (map.getCurrentFloorEntities('room') || [])[0];
       const wallThickness = map.getSnapshot()?.wallThickness || 0.15;
       const roofBounds = Topology.calculateAutoRoofBounds(room, { x: snapped.x, z: snapped.z }, wallThickness);
@@ -310,7 +319,11 @@ export function commitBuildingPlacement(point, pickTarget = null) {
   if (!map) return false;
 
   try {
-    if (type === 'room') Context.roomCounter = (Context.roomCounter || 1) + 1;
+    if (type === 'room') {
+      // 最终落位提交前，将与目标位置已有墙体真正重合的边缘合并为共享墙
+      map.updateEntityPreview('room', id, { moveItems: false, mergeSharedWalls: true });
+      Context.roomCounter = (Context.roomCounter || 1) + 1;
+    }
     map.commitEntityPreview(type, id);
     activePlacement = null;
     document.body.classList.remove('placing-building');

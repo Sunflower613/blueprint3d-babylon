@@ -116,7 +116,18 @@ export class Viewer3DHandles {
 
   get3DEditHandleY(type, bounds) {
     const floorY = this.ctx.testMap.getFloorElevation ? this.ctx.testMap.getFloorElevation(bounds.floorId) : 0;
-    if (type === 'wall') return floorY + 1.2;
+    if (type === 'wall') {
+      const wall = bounds.target;
+      const wallOffset = this.ctx.testMap.getEntityElevationOffset
+        ? this.ctx.testMap.getEntityElevationOffset('wall', wall)
+        : Number(wall?.elevation || 0);
+      const floor = this.ctx.testMap.getFloor ? this.ctx.testMap.getFloor(bounds.floorId) : null;
+      const defaultWallHeight = this.ctx.testMap.getProjectMetadata?.().wallHeight ?? 2.8;
+      const wallHeight = Number(wall?.height) > 0
+        ? Number(wall.height)
+        : Number(floor?.wallHeight ?? defaultWallHeight);
+      return floorY + wallOffset + Math.min(1.2, Math.max(0.3, wallHeight * 0.5));
+    }
     
     if (type === 'fence') {
       const fenceOffset = this.ctx.testMap.getEntityElevationOffset('fence', bounds.target) + (bounds.target.yOffset || 0);
@@ -630,7 +641,7 @@ export class Viewer3DHandles {
       if (state.action === 'move') {
         const targetFromX = groundPoint.x + state.dragOffsetX;
         const targetFromZ = groundPoint.z + state.dragOffsetZ;
-        const snappedFrom = this.ctx.snapWorldPoint({ x: targetFromX, z: targetFromZ });
+        const snappedFrom = Topology.snapWallRoofPoint({ x: targetFromX, z: targetFromZ }, this.ctx.snapEnabled);
         const dx = snappedFrom.x - original.from[0];
         const dz = snappedFrom.z - original.from[1];
         
@@ -644,7 +655,7 @@ export class Viewer3DHandles {
       } else if (state.side === 'from') {
         const targetX = groundPoint.x + state.dragOffsetX;
         const targetZ = groundPoint.z + state.dragOffsetZ;
-        const snappedTarget = this.ctx.snapWorldPoint({ x: targetX, z: targetZ });
+        const snappedTarget = Topology.snapWallRoofPoint({ x: targetX, z: targetZ }, this.ctx.snapEnabled);
         
         if (!state.historyPushed && Math.hypot(snappedTarget.x - original.from[0], snappedTarget.z - original.from[1]) > 0.02) {
           this.ctx.pushHistory();
@@ -655,7 +666,7 @@ export class Viewer3DHandles {
       } else if (state.side === 'to') {
         const targetX = groundPoint.x + state.dragOffsetX;
         const targetZ = groundPoint.z + state.dragOffsetZ;
-        const snappedTarget = this.ctx.snapWorldPoint({ x: targetX, z: targetZ });
+        const snappedTarget = Topology.snapWallRoofPoint({ x: targetX, z: targetZ }, this.ctx.snapEnabled);
         
         if (!state.historyPushed && Math.hypot(snappedTarget.x - original.to[0], snappedTarget.z - original.to[1]) > 0.02) {
           this.ctx.pushHistory();
@@ -677,7 +688,7 @@ export class Viewer3DHandles {
       if (state.action === 'move') {
         const targetFromX = groundPoint.x + state.dragOffsetX;
         const targetFromZ = groundPoint.z + state.dragOffsetZ;
-        const snappedFrom = this.ctx.snapWorldPoint({ x: targetFromX, z: targetFromZ });
+        const snappedFrom = Topology.snapWallRoofPoint({ x: targetFromX, z: targetFromZ }, this.ctx.snapEnabled);
         const dx = snappedFrom.x - original.from[0];
         const dz = snappedFrom.z - original.from[1];
         
@@ -691,7 +702,7 @@ export class Viewer3DHandles {
       } else if (state.side === 'from') {
         const targetX = groundPoint.x + state.dragOffsetX;
         const targetZ = groundPoint.z + state.dragOffsetZ;
-        const snappedTarget = this.ctx.snapWorldPoint({ x: targetX, z: targetZ });
+        const snappedTarget = Topology.snapWallRoofPoint({ x: targetX, z: targetZ }, this.ctx.snapEnabled);
         
         if (!state.historyPushed && Math.hypot(snappedTarget.x - original.from[0], snappedTarget.z - original.from[1]) > 0.02) {
           this.ctx.pushHistory();
@@ -702,7 +713,7 @@ export class Viewer3DHandles {
       } else if (state.side === 'to') {
         const targetX = groundPoint.x + state.dragOffsetX;
         const targetZ = groundPoint.z + state.dragOffsetZ;
-        const snappedTarget = this.ctx.snapWorldPoint({ x: targetX, z: targetZ });
+        const snappedTarget = Topology.snapWallRoofPoint({ x: targetX, z: targetZ }, this.ctx.snapEnabled);
         
         if (!state.historyPushed && Math.hypot(snappedTarget.x - original.to[0], snappedTarget.z - original.to[1]) > 0.02) {
           this.ctx.pushHistory();
@@ -716,11 +727,17 @@ export class Viewer3DHandles {
       return;
     }
 
+    const snapAxisValue = (value) => (
+      state.type === 'roof'
+        ? Topology.snapWallRoofNumber(value, this.ctx.snapEnabled)
+        : this.ctx.snapNumber(value)
+    );
+
     if (state.action === 'move') {
       const rawX = groundPoint.x + state.offsetX;
       const rawZ = groundPoint.z + state.offsetZ;
-      const left = this.ctx.snapNumber(rawX - original.width / 2);
-      const top = this.ctx.snapNumber(rawZ - original.depth / 2);
+      const left = snapAxisValue(rawX - original.width / 2);
+      const top = snapAxisValue(rawZ - original.depth / 2);
       patch = {
         x: Number((left + original.width / 2).toFixed(3)),
         z: Number((top + original.depth / 2).toFixed(3))
@@ -753,7 +770,7 @@ export class Viewer3DHandles {
 
       if (side === 'west' || side === 'east') {
         const delta = lx - state.startLx;
-        const snappedDelta = this.ctx.snapNumber(delta);
+        const snappedDelta = snapAxisValue(delta);
         if (side === 'west') {
           w = Math.max(minWidth, original.width - snappedDelta);
           localCenterX = right - w / 2;
@@ -765,7 +782,7 @@ export class Viewer3DHandles {
 
       if (side === 'north' || side === 'south') {
         const delta = lz - state.startLz;
-        const snappedDelta = this.ctx.snapNumber(delta);
+        const snappedDelta = snapAxisValue(delta);
         if (side === 'north') {
           d = Math.max(minDepth, original.depth - snappedDelta);
           localCenterZ = bottom - d / 2;
@@ -777,12 +794,12 @@ export class Viewer3DHandles {
 
       if (side === 'edgeWidth') {
         const delta = lx - state.startLx;
-        const snappedDelta = this.ctx.snapNumber(delta);
+        const snappedDelta = snapAxisValue(delta);
         nextEdgeWidth = Math.max(0.2, Math.min(original.width - 0.2, original.edgeWidth - snappedDelta));
       }
       if (side === 'edgeDepth') {
         const delta = lz - state.startLz;
-        const snappedDelta = this.ctx.snapNumber(delta);
+        const snappedDelta = snapAxisValue(delta);
         nextEdgeDepth = Math.max(0.2, Math.min(original.depth - 0.2, original.edgeDepth - snappedDelta));
       }
 
@@ -792,8 +809,8 @@ export class Viewer3DHandles {
       patch = {
         x: nextX,
         z: nextZ,
-        width: this.ctx.snapNumber(w),
-        depth: this.ctx.snapNumber(d),
+        width: snapAxisValue(w),
+        depth: snapAxisValue(d),
         edgeWidth: nextEdgeWidth,
         edgeDepth: nextEdgeDepth
       };

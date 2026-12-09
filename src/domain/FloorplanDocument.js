@@ -613,14 +613,27 @@ export class FloorplanDocument {
     return floor ? (floor.floorHeight ?? this.floorplan.floorHeight ?? 0.2) : (this.floorplan.floorHeight ?? 0.2);
   }
 
+  getWallRenderHeight(wallOrId) {
+    const wall = typeof wallOrId === 'string' ? this.getWall(wallOrId) : wallOrId;
+    if (!wall) return this.floorplan.wallHeight ?? 2.8;
+    const wallFloor = this.getFloor(wall.floorId);
+    if (wallFloor && wallFloor.hideWall) return 0.2;
+    if (Number.isFinite(Number(wall.height)) && Number(wall.height) > 0) {
+      return Math.max(0.2, Number(wall.height));
+    }
+    return this.getFloorWallRenderHeight(wall.floorId);
+  }
+
   getWallElevationOffset(wallId) {
+    const wall = this.getWall(wallId);
+    const wallElevation = Math.max(0, Number(wall?.elevation || 0));
     let maxElevation = 0;
     this.floorplan.floor.rooms.forEach((room) => {
       if (Object.values(room.wallIds || {}).includes(wallId)) {
         maxElevation = Math.max(maxElevation, Number(room.elevation || 0));
       }
     });
-    return maxElevation;
+    return maxElevation + wallElevation;
   }
 
   getFenceElevationOffset(fence) {
@@ -683,6 +696,8 @@ export class FloorplanDocument {
   getOpeningElevationOffset(opening) {
     const wallId = opening.wallId;
     if (!wallId) return 0;
+    const wall = this.getWall(wallId);
+    const wallElevation = Math.max(0, Number(wall?.elevation || 0));
 
     let maxElev = 0;
     this.floorplan.floor.rooms.forEach((room) => {
@@ -693,7 +708,7 @@ export class FloorplanDocument {
         }
       }
     });
-    return maxElev;
+    return maxElev + wallElevation;
   }
 
   isFloorVisible(floorId, currentFloorId) {
@@ -983,7 +998,9 @@ export class FloorplanDocument {
     });
   }
 
-  syncRoomWalls(room, createMissing = false) {
+  syncRoomWalls(room, createMissing = false, options = {}) {
+    const ignoreExistingWalls = !!options.ignoreExistingWalls;
+    const mergeSharedWalls = !!options.mergeSharedWalls;
     const vertices = getRoomVertices(room);
     const keys = getRoomWallKeys(room);
     const previousWallIds = { ...(room.wallIds || {}) };
@@ -1006,6 +1023,22 @@ export class FloorplanDocument {
       // 房间自己创建并独占的墙必须逐帧严格跟随房间。isWallOnEdge 带有手画墙识别所需的
       // 容差，不能用来决定自有墙是否需要更新，否则小步拖动或沿墙方向移动会跳过端点更新。
       if (wall?.roomId === room.id && !isCurrentSharedWithOthers) {
+        if (mergeSharedWalls && !ignoreExistingWalls) {
+          const overlappingExisting = (this.floorplan.walls || []).filter((candidate) => {
+            if (candidate.id === wall.id) return false;
+            if (Number(candidate.elevation || 0) > 0.001) return false;
+            if (candidate.floorId && candidate.floorId !== room.floorId) return false;
+            return isWallOnEdge(candidate, edgeFrom, edgeTo);
+          });
+          if (overlappingExisting.length > 0) {
+            const preferred = overlappingExisting.find((c) => c.id.includes(key))
+              || overlappingExisting.find((c) => !c.roomId || c.roomId !== room.id)
+              || overlappingExisting[0];
+            normalizeWallDecorSettings(preferred);
+            nextWallIds[key] = preferred.id;
+            return;
+          }
+        }
         normalizeWallDecorSettings(wall);
         setWallEndpoints(wall, [from.x, from.z], [to.x, to.z]);
         wall.floorId = room.floorId;
@@ -1014,8 +1047,9 @@ export class FloorplanDocument {
       }
 
       // 2. 如果当前关联的墙不匹配，自动识别场景中在房间边缘上的已有墙（手画墙或共享墙）
-      if (!isCurrentMatched) {
+      if (!isCurrentMatched && !ignoreExistingWalls) {
         const candidates = (this.floorplan.walls || []).filter((candidate) => {
+          if (Number(candidate.elevation || 0) > 0.001) return false;
           if (candidate.floorId && candidate.floorId !== room.floorId) return false;
           return isWallOnEdge(candidate, edgeFrom, edgeTo);
         });
@@ -1069,46 +1103,49 @@ export class FloorplanDocument {
       }
     });
 
-    // 清理清理毫无引用的垃圾孤立墙
+    // 清理毫无引用的垃圾孤立墙（先更新当前房间的 wallIds，避免自我引用阻断清理）
+    room.wallIds = nextWallIds;
     const activeIds = new Set(Object.values(nextWallIds));
     const staleIds = new Set(Object.values(previousWallIds).filter((id) => id && !activeIds.has(id)));
     if (staleIds.size) {
-      const idsToRemove = Array.from(staleIds).filter((id) =>
-        !(this.floorplan.floor.rooms || []).some((r) => Object.values(r.wallIds || {}).includes(id))
-      );
+      const idsToRemove = Array.from(staleIds).filter((id) => {
+        const candidateWall = this.getWall(id);
+        if (!candidateWall || candidateWall.roomId !== room.id) return false;
+        return !(this.floorplan.floor.rooms || []).some((r) => Object.values(r.wallIds || {}).includes(id));
+      });
       if (idsToRemove.length > 0) {
         const removeSet = new Set(idsToRemove);
         this.floorplan.openings = this.floorplan.openings.filter((opening) => !removeSet.has(opening.wallId));
         this.floorplan.walls = this.floorplan.walls.filter((w) => !removeSet.has(w.id));
       }
     }
-    room.wallIds = nextWallIds;
     return room;
   }
 
   addRoom(partialRoom = {}) {
-    const width = partialRoom.width || 4;
-    const depth = partialRoom.depth || 4;
-    const x = partialRoom.x ?? 0;
-    const z = partialRoom.z ?? 0;
-    const id = partialRoom.id || `room_${Date.now()}`;
+    const { independentWalls = false, ...roomInput } = partialRoom;
+    const width = roomInput.width || 4;
+    const depth = roomInput.depth || 4;
+    const x = roomInput.x ?? 0;
+    const z = roomInput.z ?? 0;
+    const id = roomInput.id || `room_${Date.now()}`;
     const room = {
-      ...partialRoom,
+      ...roomInput,
       id,
-      name: partialRoom.name || '新房间',
+      name: roomInput.name || '新房间',
       x,
       z,
       width,
       depth,
-      shape: normalizeRoomShape(partialRoom.shape),
-      floorId: partialRoom.floorId || this.floorplan.currentFloorId,
-      locked: !!partialRoom.locked,
+      shape: normalizeRoomShape(roomInput.shape),
+      floorId: roomInput.floorId || this.floorplan.currentFloorId,
+      locked: !!roomInput.locked,
       wallIds: {},
-      edgeWidth: Math.max(0.2, Math.min(width - 0.2, Number(partialRoom.edgeWidth ?? (width / 2)))),
-      edgeDepth: Math.max(0.2, Math.min(depth - 0.2, Number(partialRoom.edgeDepth ?? (depth / 2))))
+      edgeWidth: Math.max(0.2, Math.min(width - 0.2, Number(roomInput.edgeWidth ?? (width / 2)))),
+      edgeDepth: Math.max(0.2, Math.min(depth - 0.2, Number(roomInput.edgeDepth ?? (depth / 2))))
     };
     this.floorplan.floor.rooms.push(room);
-    this.syncRoomWalls(room, true);
+    this.syncRoomWalls(room, true, { ignoreExistingWalls: !!independentWalls });
     return room;
   }
 
@@ -1172,7 +1209,7 @@ export class FloorplanDocument {
     }
 
     const topologyChanged = room.shape !== previous.shape || room.floorId !== previous.floorId;
-    this.syncRoomWalls(room, topologyChanged);
+    this.syncRoomWalls(room, topologyChanged, { mergeSharedWalls: !!options.mergeSharedWalls });
     return room;
   }
 
@@ -1623,6 +1660,21 @@ export class FloorplanDocument {
       locked: !!openingData.locked
     };
     if (type === 'window' && openingData.height === undefined) opening.height = 0.85;
+    if (type === 'window' && openingData.sillHeight === undefined && wall.shape === 'right-triangle') {
+      const wallLength = Math.hypot(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1]);
+      if (wallLength > 0.01) {
+        const wallH = this.getWallRenderHeight(wall);
+        const halfSpanT = Math.min(0.45, (opening.width / 2) / wallLength);
+        const lowT = wall.mirrored
+          ? Math.max(0, opening.t - halfSpanT)
+          : Math.min(1, opening.t + halfSpanT);
+        const maxTopAtWindow = wall.mirrored ? wallH * lowT : wallH * (1 - lowT);
+        const defaultSill = 1.05;
+        if (defaultSill + opening.height > maxTopAtWindow) {
+          opening.sillHeight = Math.max(0, Number((maxTopAtWindow - opening.height - 0.05).toFixed(2)));
+        }
+      }
+    }
     this.floorplan.openings.push(opening);
     return opening;
   }

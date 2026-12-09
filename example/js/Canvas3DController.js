@@ -26,7 +26,7 @@ let API = null;
 export function initCanvas3DController(Context) {
   const {
     canvas, scene, testMap, executeDesignTool, clearSelection, pushHistory, refreshShadows,
-    groundPointFromPointer, snapWorldPoint, snapToGridSegmentCenter, getWallProjectionT,
+    groundPointFromPointer, snapWorldPoint, snapWallRoofPoint, snapToGridSegmentCenter, getWallProjectionT,
     cancelLongPress, handlePointerCancel, cancelObjectInteractions, updateDesignCursor
   } = Context;
   const BABYLON = { PointerEventTypes };
@@ -143,7 +143,7 @@ function begin3DDrag(pointerInfo) {
   if (Context.mode === 'draw-wall') {
     const point = groundPointFromPointer();
     if (point) {
-      const snapped = snapWorldPoint({ x: point.x, z: point.z });
+      const snapped = snapWallRoofPoint({ x: point.x, z: point.z });
       const snappedPos = [snapped.x, snapped.z];
       if (!Context.drawStart) {
         Context.drawStart = snappedPos;
@@ -234,10 +234,11 @@ function begin3DDrag(pointerInfo) {
           refreshShadows();
           selectRoom(room.id);
         } else if (Context.mode.startsWith('add-roof')) {
+          const roofSnapped = snapWallRoofPoint({ x: point.x, z: point.z });
           const subtype = Context.mode.replace('add-roof-', '') || 'gable';
-          const room = Context.selectedRoomId ? testMap.getEntity('room', Context.selectedRoomId) : testMap.getRoomAt(snapped.x, snapped.z);
+          const room = Context.selectedRoomId ? testMap.getEntity('room', Context.selectedRoomId) : testMap.getRoomAt(roofSnapped.x, roofSnapped.z);
           const wallThickness = testMap.getSnapshot().wallThickness || 0.15;
-          const roofBounds = Topology.calculateAutoRoofBounds(room, { x: snapped.x, z: snapped.z }, wallThickness);
+          const roofBounds = Topology.calculateAutoRoofBounds(room, { x: roofSnapped.x, z: roofSnapped.z }, wallThickness);
           const roof = testMap.executeCommand('addRoof', {
             x: roofBounds.x,
             z: roofBounds.z,
@@ -516,7 +517,7 @@ scene.onPointerObservable.add((pointerInfo) => {
       clear3DFloorEdgeRailingPreview();
       const point = groundPointFromPointer();
       if (point) {
-        const snapped = snapWorldPoint({ x: point.x, z: point.z });
+        const snapped = snapWallRoofPoint({ x: point.x, z: point.z });
         updateDrawWallPreview(snapped);
       } else {
         clearDrawWallPreview();

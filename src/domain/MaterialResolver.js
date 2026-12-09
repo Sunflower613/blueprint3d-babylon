@@ -312,6 +312,17 @@ export class MaterialResolver {
 
   static normalizeWallDecorSettings(wall) {
     wall.floorId ||= DEFAULT_FLOOR_ID;
+    wall.shape = wall.shape === 'right-triangle' ? 'right-triangle' : 'rectangle';
+    wall.mirrored = !!wall.mirrored;
+    wall.elevation = Math.max(0, Number(wall.elevation) || 0);
+    if (wall.height !== undefined && wall.height !== null && wall.height !== '') {
+      const parsedHeight = Number(wall.height);
+      wall.height = Number.isFinite(parsedHeight) && parsedHeight > 0
+        ? Math.max(0.2, parsedHeight)
+        : undefined;
+    } else {
+      delete wall.height;
+    }
     wall.color ||= DEFAULT_WALL_COLOR;
     wall.material ||= wall.color;
     wall.color = MaterialResolver.materialPreviewColor(wall.material, wall.color || DEFAULT_WALL_COLOR);

@@ -73,8 +73,30 @@ export function snapToGridSegmentCenter(point, snapEnabled, snapSize) {
  * @param {number} snapSize 网格尺寸
  * @returns {number} 吸附格式化后的数值
  */
+export const WALL_ROOF_SNAP_SIZE = 0.5;
+
 export function snapNumber(value, snapEnabled, snapSize) {
   return Number(snapValue(value, snapEnabled, snapSize).toFixed(3));
+}
+
+/**
+ * 墙体与屋顶专用的 0.5m 数值对齐
+ * @param {number} value 原始数值
+ * @param {boolean} snapEnabled 是否开启对齐网格
+ * @returns {number} 对齐后的数值
+ */
+export function snapWallRoofNumber(value, snapEnabled) {
+  return snapNumber(value, snapEnabled, WALL_ROOF_SNAP_SIZE);
+}
+
+/**
+ * 墙体与屋顶专用的 0.5m 坐标点对齐
+ * @param {{x: number, z: number}} world 原始世界坐标
+ * @param {boolean} snapEnabled 是否开启对齐网格
+ * @returns {{x: number, z: number}} 对齐后的坐标点
+ */
+export function snapWallRoofPoint(world, snapEnabled) {
+  return snapWorldPoint(world, snapEnabled, WALL_ROOF_SNAP_SIZE);
 }
 
 /**

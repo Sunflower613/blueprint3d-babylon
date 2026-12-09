@@ -299,10 +299,10 @@ export class DragHandler {
     let nextToX = this.states.wallDrag.originalTo[0] + dx;
     let nextToZ = this.states.wallDrag.originalTo[1] + dz;
     
-    if (this.ctx.snapEnabled && this.ctx.snapSize) {
+    if (this.ctx.snapEnabled) {
       const origDx = this.states.wallDrag.originalTo[0] - this.states.wallDrag.originalFrom[0];
       const origDz = this.states.wallDrag.originalTo[1] - this.states.wallDrag.originalFrom[1];
-      const snappedFrom = this.ctx.snapWorldPoint({ x: nextFromX, z: nextFromZ });
+      const snappedFrom = Topology.snapWallRoofPoint({ x: nextFromX, z: nextFromZ }, true);
       nextFromX = snappedFrom.x;
       nextFromZ = snappedFrom.z;
       nextToX = Number((nextFromX + origDx).toFixed(3));
@@ -723,8 +723,17 @@ export class DragHandler {
     if (!this.states.structureDrag) return;
     const point = this.ctx.svgPointFromEvent(event);
     const world = this.ctx.svgToWorld(point.x, point.y);
-    const nextX = world.x + this.states.structureDrag.offsetX;
-    const nextZ = world.z + this.states.structureDrag.offsetZ;
+    let nextX = world.x + this.states.structureDrag.offsetX;
+    let nextZ = world.z + this.states.structureDrag.offsetZ;
+    if (this.states.structureDrag.type === 'roof' && this.ctx.snapEnabled) {
+      const roof = this.ctx.getStructure?.('roof', this.states.structureDrag.id);
+      const width = Number(roof?.width) || 4;
+      const depth = Number(roof?.depth) || 4;
+      const left = Topology.snapWallRoofNumber(nextX - width / 2, true);
+      const top = Topology.snapWallRoofNumber(nextZ - depth / 2, true);
+      nextX = Number((left + width / 2).toFixed(3));
+      nextZ = Number((top + depth / 2).toFixed(3));
+    }
     if (!this.states.structureDrag.historyPushed && Math.hypot(nextX - this.states.structureDrag.originalX, nextZ - this.states.structureDrag.originalZ) > 0.02) {
       this.ctx.pushHistory();
       this.states.structureDrag.historyPushed = true;

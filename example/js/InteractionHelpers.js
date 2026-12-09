@@ -1,6 +1,6 @@
 import { Topology } from '../../src/index.js';
 import { createSvgElement, inchesToWorld, svgPointFromEvent, svgToWorld, worldToSvg } from './Render2D.js';
-import { attachContextMenuTrigger, snapNumber, snapWorldPoint } from './ViewController.js';
+import { attachContextMenuTrigger, snapNumber, snapWallRoofNumber, snapWorldPoint } from './ViewController.js';
 
 let Context = null;
 
@@ -22,8 +22,9 @@ export function moveStructureTo(type, id, x, z, options = {}) {
   if (structure?.locked) return;
   const width = structure?.width || (type === 'stairs' ? 1.2 : 4);
   const depth = structure?.depth || (type === 'stairs' ? 3.2 : 4);
-  const nextX = Number((snapNumber(x - width / 2) + width / 2).toFixed(3));
-  const nextZ = Number((snapNumber(z - depth / 2) + depth / 2).toFixed(3));
+  const snapEdge = type === 'roof' ? snapWallRoofNumber : snapNumber;
+  const nextX = Number((snapEdge(x - width / 2) + width / 2).toFixed(3));
+  const nextZ = Number((snapEdge(z - depth / 2) + depth / 2).toFixed(3));
   const rebuild = options.rebuild !== false;
   if (rebuild) updateStructure(type, id, { x: nextX, z: nextZ }, true);
   else Context.testMap.updateEntityPreview(type, id, { x: nextX, z: nextZ });
@@ -89,17 +90,17 @@ export function moveRoofResize(event) {
   const bottom = original.z + original.depth / 2;
   const patch = { ...original };
   if (side === 'west') {
-    const edge = Math.min(snapNumber(world.x + state.offsetX), right - 1);
-    patch.width = snapNumber(right - edge); patch.x = right - patch.width / 2;
+    const edge = Math.min(snapWallRoofNumber(world.x + state.offsetX), right - 1);
+    patch.width = snapWallRoofNumber(right - edge); patch.x = right - patch.width / 2;
   } else if (side === 'east') {
-    const edge = Math.max(snapNumber(world.x + state.offsetX), left + 1);
-    patch.width = snapNumber(edge - left); patch.x = left + patch.width / 2;
+    const edge = Math.max(snapWallRoofNumber(world.x + state.offsetX), left + 1);
+    patch.width = snapWallRoofNumber(edge - left); patch.x = left + patch.width / 2;
   } else if (side === 'north') {
-    const edge = Math.max(snapNumber(world.z + state.offsetZ), top + 1);
-    patch.depth = snapNumber(edge - top); patch.z = top + patch.depth / 2;
+    const edge = Math.max(snapWallRoofNumber(world.z + state.offsetZ), top + 1);
+    patch.depth = snapWallRoofNumber(edge - top); patch.z = top + patch.depth / 2;
   } else if (side === 'south') {
-    const edge = Math.min(snapNumber(world.z + state.offsetZ), bottom - 1);
-    patch.depth = snapNumber(bottom - edge); patch.z = bottom - patch.depth / 2;
+    const edge = Math.min(snapWallRoofNumber(world.z + state.offsetZ), bottom - 1);
+    patch.depth = snapWallRoofNumber(bottom - edge); patch.z = bottom - patch.depth / 2;
   }
   if (!state.historyPushed && (Math.abs(patch.width - original.width) > 0.02 || Math.abs(patch.depth - original.depth) > 0.02)) {
     Context.pushHistory(); state.historyPushed = true;

@@ -443,14 +443,16 @@ function onClick(event) {
   const world = ctx.svgToWorld(point.x, point.y);
   const snappedWorld = ctx.snapWorldPoint(world);
   const snapped = [snappedWorld.x, snappedWorld.z];
+  const wallRoofSnappedWorld = ctx.snapWallRoofPoint(world);
+  const wallRoofSnapped = [wallRoofSnappedWorld.x, wallRoofSnappedWorld.z];
 
   if (ctx.mode === 'draw-wall') {
     const drawStart = ctx.getDrawStart();
     if (!drawStart) {
-      ctx.setDrawStart(snapped);
+      ctx.setDrawStart(wallRoofSnapped);
     } else {
       ctx.pushHistory();
-      ctx.testMap.addWall(drawStart, snapped);
+      ctx.testMap.addWall(drawStart, wallRoofSnapped);
       ctx.setDrawStart(null);
       ctx.refreshShadows();
     }
@@ -466,9 +468,9 @@ function onClick(event) {
   } else if (ctx.mode.startsWith('add-roof')) {
     ctx.pushHistory();
     const subtype = ctx.mode.replace('add-roof-', '') || 'gable';
-    const room = ctx.selectedRoomId ? ctx.testMap.getEntity('room', ctx.selectedRoomId) : ctx.testMap.getRoomAt(snapped[0], snapped[1]);
+    const room = ctx.selectedRoomId ? ctx.testMap.getEntity('room', ctx.selectedRoomId) : ctx.testMap.getRoomAt(wallRoofSnapped[0], wallRoofSnapped[1]);
     const wallThickness = ctx.testMap.getProjectMetadata().wallThickness;
-    const roofBounds = Topology.calculateAutoRoofBounds(room, { x: snapped[0], z: snapped[1] }, wallThickness);
+    const roofBounds = Topology.calculateAutoRoofBounds(room, { x: wallRoofSnapped[0], z: wallRoofSnapped[1] }, wallThickness);
     const roof = ctx.testMap.addRoof({
       x: roofBounds.x,
       z: roofBounds.z,

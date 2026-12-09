@@ -1428,11 +1428,13 @@ export class BabylonSceneRenderer {
   buildWalls(wallIds = null) {
     if (this.deferRenderWork()) return;
     const visibleWalls = this.floorplan.walls.filter((wall) => this.document.isFloorVisible(wall.floorId));
-    const getAdjacentWalls = (P, currentWallId) => {
+    const getAdjacentWalls = (P, currentWall) => {
       const threshold = 0.05;
+      const currentElevation = Number(currentWall?.elevation || 0);
       const adjs = [];
       visibleWalls.forEach((w) => {
-        if (w.id === currentWallId) return;
+        if (w.id === currentWall.id) return;
+        if (Math.abs(Number(w.elevation || 0) - currentElevation) > 0.05) return;
         const [ax1, az1] = w.from;
         const [ax2, az2] = w.to;
 
@@ -1466,22 +1468,23 @@ export class BabylonSceneRenderer {
       const length = Math.sqrt(dx * dx + dz * dz);
       if (length <= 0.01) return;
 
-      const adj1 = getAdjacentWalls({ x: x1, z: z1 }, wall.id);
-      const adj2 = getAdjacentWalls({ x: x2, z: z2 }, wall.id);
+      const isRightTriangle = wall.shape === 'right-triangle';
+      const wallElevation = Math.max(0, Number(wall.elevation || 0));
+      const adj1 = getAdjacentWalls({ x: x1, z: z1 }, wall);
+      const adj2 = getAdjacentWalls({ x: x2, z: z2 }, wall);
 
-      const hasMiter1 = adj1.length === 1;
-      const hasMiter2 = adj2.length === 1;
+      // 直角三角形墙仅在满高直角端参与相邻墙斜接，0 高度尖角端不做斜接延伸以免产生退化薄片
+      const hasMiter1 = adj1.length === 1 && (!isRightTriangle || !wall.mirrored);
+      const hasMiter2 = adj2.length === 1 && (!isRightTriangle || !!wall.mirrored);
 
       const T = this.floorplan.wallThickness;
       const wallFloor = this.document.getFloor(wall.floorId);
-      let H = this.document.getFloorWallRenderHeight(wall.floorId);
-      if (wallFloor && wallFloor.hideWall) {
-        H = 0.2;
-      }
+      const H = this.document.getWallRenderHeight(wall);
       const floorY = this.document.getFloorElevation(wall.floorId);
       const wallBaseY = floorY + this.document.getWallElevationOffset(wall.id);
       const FH = Number(wallFloor ? (wallFloor.floorHeight ?? this.floorplan.floorHeight ?? 0.2) : (this.floorplan.floorHeight ?? 0.2));
-      const wallFaceBands = getWallFaceBands(wall, H, Math.max(0, FH - 0.01));
+      const bottomExtend = wallElevation > 0.001 ? 0 : Math.max(0, FH - 0.01);
+      const wallFaceBands = getWallFaceBands(wall, H, bottomExtend);
       const wallMaterialOptions = { fallbackColor: wall.color || DEFAULT_WALL_COLOR, flatShading: false, backFaceCulling: false };
       const materialCache = new Map();
       const getWallFaceMaterial = (side, component) => {
@@ -1492,7 +1495,7 @@ export class BabylonSceneRenderer {
           ...wallMaterialOptions,
           fallbackColor: color || wall.color || DEFAULT_WALL_COLOR,
           surfaceWidth: X_max - X_min,
-          surfaceHeight: H + FH
+          surfaceHeight: H + bottomExtend
         });
         materialCache.set(cacheKey, material);
         return material;
@@ -1540,7 +1543,7 @@ export class BabylonSceneRenderer {
         axisZ: uz,
         xMin: X_min,
         xMax: X_max,
-        yMin: wallBaseY - FH,
+        yMin: wallBaseY - bottomExtend,
         yMax: wallBaseY + H
       };
 
@@ -1658,7 +1661,7 @@ export class BabylonSceneRenderer {
         floorId: wall.floorId,
         originalLength: length,
         surfaceWidth: X_max - X_min,
-        surfaceHeight: H + FH
+        surfaceHeight: H + bottomExtend
       };
       wallGroup.computeWorldMatrix(true);
 
@@ -1744,6 +1747,35 @@ export class BabylonSceneRenderer {
         baseMesh.computeWorldMatrix(true);
         let wallCSG = BABYLON.CSG.FromMesh(baseMesh);
 
+        if (isRightTriangle) {
+          // 构造精准贴合直角三角形斜边的切割盒，切去斜边上方区域
+          const cutterW = Math.hypot(X_max - X_min, H) * 2 + 2;
+          const cutterH = Math.max(H, length) * 2 + 2;
+          const slopeCutter = BABYLON.MeshBuilder.CreateBox(`wall_triangle_cutter_${wall.id}_${side}_${band.component}`, {
+            width: cutterW,
+            height: cutterH,
+            depth: T * 4
+          }, this.scene);
+          const phi = wall.mirrored ? Math.atan2(H, length) : -Math.atan2(H, length);
+          const upX = -Math.sin(phi);
+          const upY = Math.cos(phi);
+          slopeCutter.parent = wallGroup;
+          slopeCutter.position.set(
+            length / 2 + upX * (cutterH / 2),
+            wallBaseY + H / 2 + upY * (cutterH / 2),
+            0
+          );
+          slopeCutter.rotation.z = phi;
+          slopeCutter.computeWorldMatrix(true);
+          wallCSG = wallCSG.subtract(BABYLON.CSG.FromMesh(slopeCutter));
+          slopeCutter.dispose();
+          const slopePolys = wallCSG?._polygons ?? wallCSG?.polygons;
+          if (!wallCSG || (Array.isArray(slopePolys) && slopePolys.length === 0)) {
+            baseMesh.dispose();
+            return;
+          }
+        }
+
         wallOpenings.forEach((opening) => {
           const openingWidth = opening.width || (opening.type === 'door' ? 0.9 : 1.25);
           const openingHeight = opening.height ?? (opening.type === 'door' ? 2.05 : 0.85);
@@ -1764,6 +1796,11 @@ export class BabylonSceneRenderer {
 
         if (hasMiter1) wallCSG = applyMiterCutterToCSG(wallCSG, { x: x1, z: z1 }, { x: x2, z: z2 }, adj1[0].wall);
         if (hasMiter2) wallCSG = applyMiterCutterToCSG(wallCSG, { x: x2, z: z2 }, { x: x1, z: z1 }, adj2[0].wall);
+        const finalPolys = wallCSG?._polygons ?? wallCSG?.polygons;
+        if (!wallCSG || (Array.isArray(finalPolys) && finalPolys.length === 0)) {
+          baseMesh.dispose();
+          return;
+        }
         const result = wallCSG.toMesh(`wall_profiled_result_${wall.id}_${side}_${band.component}`, material, this.scene);
         baseMesh.dispose();
         normalizeWallSegmentMesh(result);
@@ -1773,7 +1810,7 @@ export class BabylonSceneRenderer {
         this.shadowCasters.push(result);
       };
 
-      if (hasProfiledOpenings) {
+      if (hasProfiledOpenings || isRightTriangle) {
         wallFaceBands.forEach((band) => buildProfiledWallBand('front', band, 1));
         wallFaceBands.forEach((band) => buildProfiledWallBand('back', band, -1));
       } else subBoxes.forEach((box, idx) => {

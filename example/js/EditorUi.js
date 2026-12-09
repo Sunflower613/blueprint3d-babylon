@@ -367,8 +367,30 @@ export function updateEditor() {
     document.getElementById('btn-delete-room').disabled = !!room.locked;
   }
   if (wall) {
-    document.getElementById('selected-wall-name').textContent = '墙';
+    const isRightTriangle = wall.shape === 'right-triangle';
+    document.getElementById('selected-wall-name').textContent = isRightTriangle ? '三角墙' : '墙';
+    const wallShapeSelect = document.getElementById('wall-shape');
+    if (wallShapeSelect) wallShapeSelect.value = isRightTriangle ? 'right-triangle' : 'rectangle';
     document.getElementById('wall-length').value = Number(testMap.getWallLength(wall.id).toFixed(2));
+    const wallFloor = testMap.getFloor(wall.floorId);
+    const defaultWallHeight = Number(wallFloor?.wallHeight ?? testMap.getSnapshot().wallHeight ?? 2.8);
+    const wallHeightInput = document.getElementById('wall-height');
+    const wallHeightField = document.getElementById('wall-height-field');
+    if (wallHeightInput) {
+      const displayHeight = Number(wall.height) > 0 ? Number(wall.height) : defaultWallHeight;
+      wallHeightInput.value = Number(displayHeight.toFixed(2));
+    }
+    if (wallHeightField) wallHeightField.classList.toggle('hidden', !isRightTriangle);
+    const wallElevationInput = document.getElementById('wall-elevation');
+    const wallElevationField = document.getElementById('wall-elevation-field');
+    if (wallElevationInput) {
+      wallElevationInput.value = Number(Math.max(0, Number(wall.elevation || 0)).toFixed(2));
+    }
+    if (wallElevationField) wallElevationField.classList.toggle('hidden', !isRightTriangle);
+    const wallMirroredInput = document.getElementById('wall-mirrored');
+    const wallMirroredField = document.getElementById('wall-mirrored-field');
+    if (wallMirroredInput) wallMirroredInput.checked = !!wall.mirrored;
+    if (wallMirroredField) wallMirroredField.classList.toggle('hidden', !isRightTriangle);
     const dx = wall.to[0] - wall.from[0];
     const dz = wall.to[1] - wall.from[1];
     const angleRad = Math.atan2(dz, dx);
@@ -1451,6 +1473,30 @@ export function initUiEventListeners() {
     updateEditor();
     renderPlan();
   };
+
+  document.getElementById('wall-shape')?.addEventListener('change', (event) => {
+    const nextShape = event.target.value === 'right-triangle' ? 'right-triangle' : 'rectangle';
+    const patch = nextShape === 'right-triangle'
+      ? { shape: 'right-triangle' }
+      : { shape: 'rectangle', mirrored: false, elevation: 0, height: undefined };
+    updateSelectedWallDecor(patch);
+  });
+
+  document.getElementById('wall-height')?.addEventListener('change', (event) => {
+    const parsed = Number(event.target.value);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    updateSelectedWallDecor({ height: Math.max(0.2, parsed) });
+  });
+
+  document.getElementById('wall-elevation')?.addEventListener('change', (event) => {
+    const parsed = Number(event.target.value);
+    if (!Number.isFinite(parsed)) return;
+    updateSelectedWallDecor({ elevation: Math.max(0, parsed) });
+  });
+
+  document.getElementById('wall-mirrored')?.addEventListener('change', (event) => {
+    updateSelectedWallDecor({ mirrored: !!event.target.checked });
+  });
 
   document.getElementById('wall-baseboard-enabled')?.addEventListener('change', (event) => {
     updateSelectedWallDecor({ baseboardEnabled: event.target.checked });

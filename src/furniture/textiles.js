@@ -319,6 +319,108 @@ export const rugFurniture = {
   }
 };
 
+function createRoundedRugOutline(size) {
+  const halfW = size.width / 2;
+  const halfD = size.depth / 2;
+  const radius = Math.max(0.001, Math.min(size.width, size.depth) * 0.15);
+  const cornerSegments = 8;
+  const corners = [
+    { cx: halfW - radius, cz: -halfD + radius, start: -Math.PI / 2, end: 0 },
+    { cx: halfW - radius, cz: halfD - radius, start: 0, end: Math.PI / 2 },
+    { cx: -halfW + radius, cz: halfD - radius, start: Math.PI / 2, end: Math.PI },
+    { cx: -halfW + radius, cz: -halfD + radius, start: Math.PI, end: Math.PI * 1.5 }
+  ];
+  const outline = [];
+  corners.forEach(({ cx, cz, start, end }) => {
+    for (let step = 0; step <= cornerSegments; step += 1) {
+      const angle = start + ((end - start) * step) / cornerSegments;
+      outline.push({
+        x: cx + Math.cos(angle) * radius,
+        z: cz + Math.sin(angle) * radius
+      });
+    }
+  });
+  return outline;
+}
+
+function createRoundedRugMesh(registry, item, definition, node, size, height) {
+  const outline = createRoundedRugOutline(size);
+  const segmentCount = outline.length;
+  const positions = [];
+  const indices = [];
+  const uvs = [];
+  const topY = height + 0.002;
+  const bottomY = 0.002;
+
+  const pushVertex = (x, y, z, u, v) => {
+    positions.push(x, y, z);
+    uvs.push(u, v);
+    return positions.length / 3 - 1;
+  };
+
+  // 使用单一闭合圆角多边形网格和统一平面投影 UV，消除多部件拼接导致的四角贴图错乱与共面闪烁
+  const topCenter = pushVertex(0, topY, 0, 0.5, 0.5);
+  const topRing = outline.map((point) => pushVertex(
+    point.x,
+    topY,
+    point.z,
+    point.x / size.width + 0.5,
+    point.z / size.depth + 0.5
+  ));
+  const bottomCenter = pushVertex(0, bottomY, 0, 0.5, 0.5);
+  const bottomRing = outline.map((point) => pushVertex(
+    point.x,
+    bottomY,
+    point.z,
+    point.x / size.width + 0.5,
+    point.z / size.depth + 0.5
+  ));
+
+  for (let index = 0; index < segmentCount; index += 1) {
+    const next = (index + 1) % segmentCount;
+    indices.push(topCenter, topRing[next], topRing[index]);
+    indices.push(bottomCenter, bottomRing[index], bottomRing[next]);
+  }
+
+  const edgeLengths = outline.map((point, index) => {
+    const next = outline[(index + 1) % segmentCount];
+    return Math.hypot(next.x - point.x, next.z - point.z);
+  });
+  const perimeter = edgeLengths.reduce((total, length) => total + length, 0);
+  const sideBottom = [];
+  const sideTop = [];
+  let traversed = 0;
+
+  for (let index = 0; index <= segmentCount; index += 1) {
+    const point = outline[index % segmentCount];
+    const u = traversed / perimeter;
+    sideBottom.push(pushVertex(point.x, bottomY, point.z, u, 0));
+    sideTop.push(pushVertex(point.x, topY, point.z, u, 1));
+    if (index < segmentCount) traversed += edgeLengths[index];
+  }
+
+  for (let index = 0; index < segmentCount; index += 1) {
+    indices.push(sideBottom[index], sideTop[index], sideBottom[index + 1]);
+    indices.push(sideTop[index], sideTop[index + 1], sideBottom[index + 1]);
+  }
+
+  const normals = [];
+  VertexData.ComputeNormals(positions, indices, normals);
+  const mesh = new Mesh(`${item.id}_fabric`, registry.scene);
+  const vertexData = new VertexData();
+  vertexData.positions = positions;
+  vertexData.indices = indices;
+  vertexData.normals = normals;
+  vertexData.uvs = uvs;
+  vertexData.applyToMesh(mesh);
+
+  registry.add(mesh, {
+    parent: node,
+    material: getComponentMaterial(registry, item, definition, 'fabric')
+  });
+  return markComponent(mesh, item, 'fabric');
+}
+
 export const roundedRugFurniture = {
   type: 'rounded_rug',
   name: '圆角地毯',
@@ -328,34 +430,7 @@ export const roundedRugFurniture = {
     { id: 'fabric', label: '地毯织面', defaultColor: '#cc8fa6' }
   ],
   build(registry, item, node, size) {
-    const rugThickness = 0.008;
-    const r = Math.min(size.width, size.depth) * 0.15;
-    const w = size.width;
-    const d = size.depth;
-    const h = rugThickness;
-
-    // 1. 横向主盒子
-    boxComponent(registry, item, roundedRugFurniture, 'fabric', {
-      width: w - 2 * r, height: h, depth: d
-    }, { position: { x: 0, y: h / 2 + 0.002, z: 0 } }, { parent: node });
-
-    // 2. 纵向横跨剩余的中间区域盒子
-    boxComponent(registry, item, roundedRugFurniture, 'fabric', {
-      width: w, height: h, depth: d - 2 * r
-    }, { position: { x: 0, y: h / 2 + 0.002, z: 0 } }, { parent: node });
-
-    // 3. 四个角的圆柱
-    const corners = [
-      { x: w / 2 - r, z: d / 2 - r },
-      { x: -w / 2 + r, z: d / 2 - r },
-      { x: w / 2 - r, z: -d / 2 + r },
-      { x: -w / 2 + r, z: -d / 2 + r }
-    ];
-    corners.forEach(pos => {
-      cylinderComponent(registry, item, roundedRugFurniture, 'fabric', {
-        diameterTop: 2 * r, diameterBottom: 2 * r, height: h, tessellation: 16
-      }, { position: { x: pos.x, y: h / 2 + 0.002, z: pos.z } }, { parent: node });
-    });
+    createRoundedRugMesh(registry, item, roundedRugFurniture, node, size, 0.008);
   }
 };
 

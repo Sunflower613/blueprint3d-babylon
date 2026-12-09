@@ -234,6 +234,8 @@ export function snapWorldPointForFurniture(type, x, z) {
 }
 export function snapToGridSegmentCenter(point) { return Topology.snapToGridSegmentCenter(point, Context.snapEnabled, Context.snapSize); }
 export function snapNumber(value) { return Topology.snapNumber(value, Context.snapEnabled, Context.snapSize); }
+export function snapWallRoofPoint(world) { return Topology.snapWallRoofPoint(world, Context.snapEnabled); }
+export function snapWallRoofNumber(value) { return Topology.snapWallRoofNumber(value, Context.snapEnabled); }
 export function currentRooms() { return Context.testMap.getCurrentFloorEntities('room'); }
 export function currentWalls() { return Context.testMap.getCurrentFloorEntities('wall'); }
 export function currentOpenings() { return Context.testMap.getCurrentFloorEntities('opening'); }

@@ -219,3 +219,74 @@ test('biscuit rug is one closed puzzle-edged EVA tile mesh', () => {
   built.scene.dispose();
   built.engine.dispose();
 });
+
+test('rounded rug is one closed mesh with continuous planar top UVs', () => {
+  const built = build('rounded_rug');
+  assert.equal(built.meshes.length, 1, '圆角地毯应为单一闭合网格而非多个重叠部件');
+  const mesh = built.meshes[0];
+  assert.equal(mesh.metadata?.blueprintFurnitureComponentId, 'fabric');
+  assert.equal(mesh.metadata?.blueprintItemId, 'rounded_rug-item');
+
+  const positions = mesh.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+  const uvs = mesh.getVerticesData(BABYLON.VertexBuffer.UVKind);
+  const indices = mesh.getIndices();
+  const { width, depth } = built.definition.defaultSize;
+  assert.equal(indices.length % 3, 0);
+
+  const positionKey = (index) => [
+    positions[index * 3],
+    positions[index * 3 + 1],
+    positions[index * 3 + 2]
+  ].map((value) => value.toFixed(6)).join(':');
+  const edgeCounts = new Map();
+  const bounds = mesh.getBoundingInfo().boundingBox;
+  const topY = bounds.maximumWorld.y;
+
+  for (let offset = 0; offset < indices.length; offset += 3) {
+    const triangle = indices.slice(offset, offset + 3);
+    const points = triangle.map((index) => [
+      positions[index * 3],
+      positions[index * 3 + 1],
+      positions[index * 3 + 2]
+    ]);
+    const ab = points[1].map((value, axis) => value - points[0][axis]);
+    const ac = points[2].map((value, axis) => value - points[0][axis]);
+    const cross = [
+      ab[1] * ac[2] - ab[2] * ac[1],
+      ab[2] * ac[0] - ab[0] * ac[2],
+      ab[0] * ac[1] - ab[1] * ac[0]
+    ];
+    assert.ok(Math.hypot(...cross) > 1e-8, '网格不应包含退化三角形');
+
+    if (triangle.every((index) => Math.abs(positions[index * 3 + 1] - topY) < 1e-6)) {
+      const normalY = ab[2] * ac[0] - ab[0] * ac[2];
+      assert.ok(normalY > 1e-10, '顶面每个三角形法线必须朝上');
+      triangle.forEach((index) => {
+        const x = positions[index * 3];
+        const z = positions[index * 3 + 2];
+        const u = uvs[index * 2];
+        const v = uvs[index * 2 + 1];
+        assert.ok(Math.abs(u - (x / width + 0.5)) < 1e-6, '顶面 U 坐标应与整体宽度连续对齐');
+        assert.ok(Math.abs(v - (z / depth + 0.5)) < 1e-6, '顶面 V 坐标应与整体深度连续对齐');
+      });
+    }
+
+    for (const [from, to] of [[triangle[0], triangle[1]], [triangle[1], triangle[2]], [triangle[2], triangle[0]]]) {
+      const edge = [positionKey(from), positionKey(to)].sort().join('|');
+      edgeCounts.set(edge, (edgeCounts.get(edge) || 0) + 1);
+    }
+  }
+  assert.ok([...edgeCounts.values()].every((count) => count === 2), '圆角地毯每条几何边必须严格闭合');
+  assert.ok(Math.abs((bounds.maximumWorld.x - bounds.minimumWorld.x) - width) < 1e-6);
+  assert.ok(Math.abs((bounds.maximumWorld.z - bounds.minimumWorld.z) - depth) < 1e-6);
+
+  // 验证四角确实为圆角而非尖角
+  for (let i = 0; i < positions.length / 3; i += 1) {
+    const x = Math.abs(positions[i * 3]);
+    const z = Math.abs(positions[i * 3 + 2]);
+    assert.ok(!(x > width / 2 - 0.01 && z > depth / 2 - 0.01), '四个角应平滑内收为圆角');
+  }
+
+  built.scene.dispose();
+  built.engine.dispose();
+});

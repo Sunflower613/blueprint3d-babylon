@@ -370,16 +370,58 @@ export function renderSelectedRoofHandles(roof) {
   renderRoofHandles(roof, a, b);
 }
 
+function getOrCreateSvgDefs() {
+  let defs = ctx.svg.querySelector('defs');
+  if (!defs) {
+    defs = createSvgElement('defs');
+    ctx.svg.insertBefore(defs, ctx.svg.firstChild);
+  }
+  return defs;
+}
+
 export function renderWall(wall) {
   const a = worldToSvg(wall.from[0], wall.from[1]);
   const b = worldToSvg(wall.to[0], wall.to[1]);
+  let strokeValue = wall.color || '#f9fbff';
+  if (wall.shape === 'right-triangle') {
+    const highPt = wall.mirrored ? b : a;
+    const lowPt = wall.mirrored ? a : b;
+    const gradId = `wall-tri-grad-${String(wall.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    const defs = getOrCreateSvgDefs();
+    const grad = createSvgElement('linearGradient', {
+      id: gradId,
+      gradientUnits: 'userSpaceOnUse',
+      x1: highPt.x.toFixed(2),
+      y1: highPt.y.toFixed(2),
+      x2: lowPt.x.toFixed(2),
+      y2: lowPt.y.toFixed(2)
+    });
+    const baseColor = wall.color || '#f9fbff';
+    grad.appendChild(createSvgElement('stop', {
+      offset: '0%',
+      'stop-color': baseColor,
+      'stop-opacity': '1'
+    }));
+    grad.appendChild(createSvgElement('stop', {
+      offset: '50%',
+      'stop-color': baseColor,
+      'stop-opacity': '0.92'
+    }));
+    grad.appendChild(createSvgElement('stop', {
+      offset: '100%',
+      'stop-color': '#e2e8f0',
+      'stop-opacity': '0.52'
+    }));
+    defs.appendChild(grad);
+    strokeValue = `url(#${gradId})`;
+  }
   const line = createSvgElement('line', {
     class: `wall-line ${ctx.selectedWallId === wall.id ? 'selected' : ''}`,
     x1: a.x,
     y1: a.y,
     x2: b.x,
     y2: b.y,
-    stroke: wall.color || '#f9fbff',
+    stroke: strokeValue,
     'data-wall-id': wall.id
   });
   line.addEventListener('pointerdown', (event) => {

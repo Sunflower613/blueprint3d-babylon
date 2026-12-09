@@ -553,8 +553,27 @@
             <div id="wall-editor" class="editor hidden">
               <strong id="selected-wall-name">墙面</strong>
               <label class="field">
+                <span>墙体形状</span>
+                <select id="wall-shape">
+                  <option value="rectangle">方形</option>
+                  <option value="right-triangle">三角形</option>
+                </select>
+              </label>
+              <label class="field">
                 <span>墙体长度 (m)</span>
                 <input id="wall-length" type="number" min="0.2" step="0.1" />
+              </label>
+              <label class="field" id="wall-height-field">
+                <span>墙体高度 (m)</span>
+                <input id="wall-height" type="number" min="0.2" step="0.1" />
+              </label>
+              <label class="field" id="wall-elevation-field">
+                <span>离地高度 (m)</span>
+                <input id="wall-elevation" type="number" min="0" step="0.1" value="0" />
+              </label>
+              <label class="check-field" id="wall-mirrored-field">
+                <input id="wall-mirrored" type="checkbox" />
+                <span>翻转</span>
               </label>
               <label class="field">
                 <span>旋转（度）</span>

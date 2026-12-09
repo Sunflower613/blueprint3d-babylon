@@ -62,6 +62,8 @@ function appendMesh(target, source, colorHex = null) {
 function getOpeningElevationOffset(floorplan, opening) {
   const wallId = opening.wallId;
   if (!wallId) return 0;
+  const wall = (floorplan.walls || []).find((w) => w.id === wallId);
+  const wallElevation = Math.max(0, Number(wall?.elevation || 0));
   const rooms = floorplan.floor?.rooms || [];
   const openingFloorId = opening.floorId;
   let maxElev = 0;
@@ -74,7 +76,7 @@ function getOpeningElevationOffset(floorplan, opening) {
       }
     }
   });
-  return maxElev;
+  return maxElev + wallElevation;
 }
 
 // 辅助提取 Babylon 真实 Mesh 并保留颜色
@@ -176,14 +178,85 @@ function appendRoomSlab(mesh, floorplan, room) {
   appendMesh(mesh, slab);
 }
 
+function clipRectToRightTriangleSlope(start, end, bottom, top, wallLength, wallHeight, mirrored) {
+  const slopeY = (u) => (mirrored ? wallHeight * (u / wallLength) : wallHeight * (1 - u / wallLength));
+  const polygon = [
+    [start, bottom],
+    [end, bottom],
+    [end, top],
+    [start, top]
+  ];
+  const clipped = [];
+  for (let i = 0; i < polygon.length; i += 1) {
+    const curr = polygon[i];
+    const next = polygon[(i + 1) % polygon.length];
+    const currDiff = curr[1] - slopeY(curr[0]);
+    const nextDiff = next[1] - slopeY(next[0]);
+    const currInside = currDiff <= 1e-6;
+    const nextInside = nextDiff <= 1e-6;
+    if (currInside) clipped.push(curr);
+    if (currInside !== nextInside) {
+      const denom = currDiff - nextDiff;
+      if (Math.abs(denom) > 1e-9) {
+        const ratio = currDiff / denom;
+        clipped.push([
+          curr[0] + (next[0] - curr[0]) * ratio,
+          curr[1] + (next[1] - curr[1]) * ratio
+        ]);
+      }
+    }
+  }
+  const deduped = [];
+  for (const pt of clipped) {
+    const prev = deduped[deduped.length - 1];
+    if (!prev || Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) > 1e-5) {
+      deduped.push(pt);
+    }
+  }
+  if (deduped.length > 1) {
+    const first = deduped[0];
+    const last = deduped[deduped.length - 1];
+    if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= 1e-5) deduped.pop();
+  }
+  return deduped.length >= 3 ? deduped : [];
+}
+
+function appendWallPrism2D(target, basis, wallBaseY, thickness, poly2D, colorHex) {
+  if (!poly2D || poly2D.length < 3) return;
+  const sub = createMesh();
+  const halfT = thickness / 2;
+  const count = poly2D.length;
+  poly2D.forEach(([u, v]) => {
+    const p = pointAlongWall(basis, u, halfT);
+    sub.vertices.push([p.x, wallBaseY + v, p.z]);
+  });
+  poly2D.forEach(([u, v]) => {
+    const p = pointAlongWall(basis, u, -halfT);
+    sub.vertices.push([p.x, wallBaseY + v, p.z]);
+  });
+  for (let i = 1; i < count - 1; i += 1) {
+    sub.triangles.push([0, i, i + 1]);
+    sub.triangles.push([count, count + i + 1, count + i]);
+  }
+  for (let i = 0; i < count; i += 1) {
+    const next = (i + 1) % count;
+    sub.triangles.push([i, count + i, count + next], [i, count + next, next]);
+  }
+  appendMesh(target, sub, colorHex);
+}
+
 function appendWallWithOpenings(mesh, floorplan, wall, extraSpans = []) {
   const basis = wallBasis(wall);
   if (!basis) return;
   const floorId = entityFloorId(floorplan, wall);
-  const floor = getFloor(floorplan, floorId);
-  const wallHeight = getFloorWallRenderHeight(floorplan, floorId);
+  const isRightTriangle = wall.shape === 'right-triangle';
+  const wallHeight = Number(wall.height) > 0
+    ? Math.max(0.2, Number(wall.height))
+    : getFloorWallRenderHeight(floorplan, floorId);
   const thickness = Math.max(0.02, Number(wall.thickness ?? floorplan.wallThickness ?? DEFAULT_WALL_THICKNESS));
   const floorY = getFloorElevation(floorplan, floorId);
+  const wallElevation = Math.max(0, Number(wall.elevation || 0));
+  const wallBaseY = floorY + wallElevation;
   const rotation = Math.atan2(basis.uz, basis.ux);
   const spans = wallOpeningSpans(floorplan, wall, basis);
 
@@ -202,19 +275,25 @@ function appendWallWithOpenings(mesh, floorplan, wall, extraSpans = []) {
     spans.sort((a, b) => a.start - b.start);
   }
 
+  const wallColorHex = normalizeColorHex(wall.color || '#f9fbff');
   const addSegment = (start, end, bottom, top) => {
     if (end - start <= 0.00001 || top - bottom <= 0.00001) return;
+    if (isRightTriangle) {
+      const poly2D = clipRectToRightTriangleSlope(start, end, bottom, top, basis.length, wallHeight, !!wall.mirrored);
+      appendWallPrism2D(mesh, basis, wallBaseY, thickness, poly2D, wallColorHex);
+      return;
+    }
     const center = pointAlongWall(basis, (start + end) / 2);
     addRotatedBox(
       mesh,
       center.x,
-      floorY + (bottom + top) / 2,
+      wallBaseY + (bottom + top) / 2,
       center.z,
       end - start,
       top - bottom,
       thickness,
       rotation,
-      normalizeColorHex(wall.color || '#f9fbff')
+      wallColorHex
     );
   };
 
@@ -222,8 +301,8 @@ function appendWallWithOpenings(mesh, floorplan, wall, extraSpans = []) {
   for (const span of spans) {
     if (span.start > cursor) addSegment(cursor, span.start, 0, wallHeight);
     const opening = span.opening;
-    const openingOffset = getOpeningElevationOffset(floorplan, opening);
-    
+    const openingRoomOffset = Math.max(0, getOpeningElevationOffset(floorplan, opening) - wallElevation);
+
     // 对没有 sillHeight 属性的落地大窗默认使用 0 高程
     let sillHeight = opening.sillHeight;
     if (opening.type === 'window' && Number(opening.height) === wallHeight) {
@@ -234,16 +313,16 @@ function appendWallWithOpenings(mesh, floorplan, wall, extraSpans = []) {
     sillHeight = Number(sillHeight);
 
     const openingHeight = Math.max(0.1, Number(opening.height ?? (opening.type === 'door' ? 2.05 : 0.85)));
-    const openingBottom = Math.max(0, sillHeight + openingOffset);
+    const openingBottom = Math.max(0, sillHeight + openingRoomOffset);
     const openingTop = Math.min(wallHeight, openingBottom + openingHeight);
-    
+
     // 检查在落地大窗 sillHeight === 0 且 height === wallHeight 时的墙面片段生成，防止在此区间内输出多余的墙体
     const isFloorToCeiling = (sillHeight === 0 && openingHeight === wallHeight);
     if (!isFloorToCeiling) {
       if (openingBottom > 0.0001) addSegment(span.start, span.end, 0, openingBottom);
       if (openingTop < wallHeight - 0.0001) addSegment(span.start, span.end, openingTop, wallHeight);
     }
-    
+
     cursor = Math.max(cursor, span.end);
   }
   if (cursor < basis.length) addSegment(cursor, basis.length, 0, wallHeight);

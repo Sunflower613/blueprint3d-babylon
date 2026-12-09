@@ -1,0 +1,60 @@
+example/js/Render2D.js
+  h_784d76c5d0e1d4 373-381,385-417,424
+example/app.js
+  h_784d76c5d0e1d4 42,585-586
+example/index.html
+  h_784d76c5d0e1d4 555-561,566-577
+example/js/BuildingPlacementController.js
+  h_784d76c5d0e1d4 67,71-78,89,98,103-104,248-250,322-326
+example/js/Canvas3DController.js
+  h_784d76c5d0e1d4 29,146,237,239,241,520
+example/js/EditorUi.js
+  h_784d76c5d0e1d4 370-373,375-393,1477-1500
+example/js/InteractionHelpers.js
+  h_784d76c5d0e1d4 3,25-27,93-94,96-97,99-100,102-103
+example/js/SvgEvents.js
+  h_784d76c5d0e1d4 446-447,452,455,471,473
+example/js/TargetHandler.js
+  h_784d76c5d0e1d4 121-122,501-508,645-648
+example/js/ViewController.js
+  h_784d76c5d0e1d4 237-238
+example/js/Viewer3D.js
+  h_784d76c5d0e1d4 34-35,37-41
+package.json
+  h_784d76c5d0e1d4 24
+src/core/threeMfExporter.js
+  h_784d76c5d0e1d4 65-66,79,181-247,252-255,258-259,278,281-285,290,296,304-305,316,318,325
+src/domain/FloorplanDocument.js
+  h_784d76c5d0e1d4 616-626,628-629,636,699-700,711,1001-1003,1026-1041,1050,1052,1106-1107,1111-1115,1126-1131,1133,1135,1140-1142,1144-1145,1148,1212,1663-1677
+src/domain/MaterialResolver.js
+  h_784d76c5d0e1d4 315-325
+src/editor/DragHandler.js
+  h_784d76c5d0e1d4 302,305,726-736
+src/editor/EditorFacade.js
+  h_784d76c5d0e1d4 344,901,904-905
+src/editor/Topology.js
+  h_784d76c5d0e1d4 76-77,82-101
+src/editor/Viewer3DHandles.js
+  h_784d76c5d0e1d4 119-130,644,658,669,691,705,716,730-735,739-740,773,785,797,802,812-813
+src/furniture/textiles.js
+  h_784d76c5d0e1d4 322-423,433
+src/runtime/BabylonSceneRenderer.js
+  h_784d76c5d0e1d4 1431,1433,1436-1437,1471-1474,1476-1478,1482,1486-1487,1498,1546,1664,1750-1778,1799-1803,1813
+tests/editor/wallRoofSnapAndRoomPlacement.test.mjs
+  h_784d76c5d0e1d4 1-223
+tests/furniture/rugGeometry.test.mjs
+  h_784d76c5d0e1d4 222-292
+tests/openings/rightTriangleWall.test.mjs
+  h_784d76c5d0e1d4 1-202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.8",
+  "base_commit_sha": "7e18b0e1ca9df49c771db99a4c6ed86ce27ed54b",
+  "prompts": {},
+  "humans": {
+    "h_784d76c5d0e1d4": {
+      "author": "Sunflower <tangjiao17@h-partners.com>"
+    }
+  }
+}

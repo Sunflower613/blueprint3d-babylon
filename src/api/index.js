@@ -157,6 +157,7 @@ export {
   cylinderComponent,
   sphereComponent,
   rightTriangleComponent,
+  uprightTriangleComponent,
   halfCylinderComponent,
   coneComponent
 } from '../furniture/_helpers.js';
@@ -164,8 +165,12 @@ export {
 export {
   FURNITURE_CATEGORIES,
   FURNITURE_DEFINITIONS,
+  FURNITURE_EXTRA_CATEGORIES,
   FURNITURE_LIST,
   getFurnitureDefinition,
+  getFurnitureCategories,
+  furnitureMatchesCategory,
+  getFurnitureByCategory,
   isPowerControllable,
   isAppliancePowerOn
 } from '../furniture/index.js';

@@ -1274,3 +1274,391 @@ export const clothing_rain_boots = {
   }
 };
 
+
+// ==================== 8. 晾衣与衣架设施 (3件) ====================
+
+/**
+ * 衣架 (Clothes Hanger)
+ * 挂钩内顶位于高度约 0.88 处，吸附晾衣杆时挂钩自然搭在横杆上。
+ */
+export const clothesHangerFurniture = {
+  type: 'clothes_hanger',
+  name: '衣架',
+  unit: 'm',
+  isClothesHanger: true,
+  hookContactRatio: 0.88,
+  garmentAttachRatio: 0.44,
+  defaultSize: { width: 0.42, depth: 0.03, height: 0.22 },
+  components: [
+    { id: 'body', label: '衣架架身', defaultColor: '#d7b48a' },
+    { id: 'hook', label: '金属挂钩', defaultColor: '#cfd8dc' }
+  ],
+  build(registry, item, node, size) {
+    const w = size.width;
+    const h = size.height;
+    const d = Math.max(0.012, Math.min(size.depth, 0.022));
+    const barThickness = Math.max(0.01, Math.min(h * 0.06, 0.016));
+    const bottomY = h * 0.14;
+    const apexY = h * 0.56;
+    const shoulderSpanX = w * 0.47;
+
+    // 1. 底部水平裤杆
+    boxComponent(registry, item, clothesHangerFurniture, 'body', {
+      width: shoulderSpanX * 1.94,
+      height: barThickness * 0.85,
+      depth: d * 0.72
+    }, {
+      position: { x: 0, y: bottomY, z: 0 }
+    }, { parent: node });
+
+    // 2. 左右倾斜肩杆，拼合成稳固的三角形衣架主体
+    const dx = shoulderSpanX;
+    const dy = apexY - bottomY;
+    const armLen = Math.hypot(dx, dy);
+    const armAngle = Math.atan2(dy, dx);
+
+    [-1, 1].forEach((side) => {
+      boxComponent(registry, item, clothesHangerFurniture, 'body', {
+        width: armLen,
+        height: barThickness,
+        depth: d
+      }, {
+        position: { x: side * (dx / 2), y: (bottomY + apexY) / 2, z: 0 },
+        rotation: { x: 0, y: 0, z: -side * armAngle }
+      }, { parent: node });
+    });
+
+    // 中心肩部连接块
+    boxComponent(registry, item, clothesHangerFurniture, 'body', {
+      width: barThickness * 2.2,
+      height: barThickness * 1.4,
+      depth: d
+    }, {
+      position: { x: 0, y: apexY - barThickness * 0.15, z: 0 }
+    }, { parent: node });
+
+    // 3. 顶部金属弯钩（在 XY 平面内弯曲，旋转 90° 挂到沿 X 轴的横杆时正好垂直扣住横杆）
+    const wireD = Math.max(0.005, Math.min(d * 0.45, 0.008));
+    const neckBottomY = apexY + barThickness * 0.4;
+    const neckTopY = h * 0.74;
+    const neckH = Math.max(0.01, neckTopY - neckBottomY);
+
+    // 挂钩直颈
+    cylinderComponent(registry, item, clothesHangerFurniture, 'hook', {
+      diameterTop: wireD,
+      diameterBottom: wireD,
+      height: neckH,
+      tessellation: 10
+    }, {
+      position: { x: 0, y: neckBottomY + neckH / 2, z: 0 }
+    }, { parent: node });
+
+    // 挂钩弧形弯臂（分 4 段平滑弯折形成问号状挂钩，内顶位于 ~0.88 * h）
+    const hookR = Math.max(0.018, h * 0.11);
+    const hookCenterY = h * 0.87;
+    const arcAngles = [
+      Math.PI * 1.15,
+      Math.PI * 0.72,
+      Math.PI * 0.28,
+      -Math.PI * 0.15
+    ];
+    for (let i = 0; i < arcAngles.length - 1; i++) {
+      const a0 = arcAngles[i];
+      const a1 = arcAngles[i + 1];
+      const x0 = Math.cos(a0) * hookR + hookR * 0.18;
+      const y0 = hookCenterY + Math.sin(a0) * hookR;
+      const x1 = Math.cos(a1) * hookR + hookR * 0.18;
+      const y1 = hookCenterY + Math.sin(a1) * hookR;
+      const segLen = Math.hypot(x1 - x0, y1 - y0);
+      const segAngle = Math.atan2(y1 - y0, x1 - x0);
+      cylinderComponent(registry, item, clothesHangerFurniture, 'hook', {
+        diameterTop: wireD,
+        diameterBottom: wireD,
+        height: segLen + wireD * 0.4,
+        tessellation: 10
+      }, {
+        position: { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: 0 },
+        rotation: { x: 0, y: 0, z: segAngle - Math.PI / 2 }
+      }, { parent: node });
+    }
+  }
+};
+
+/**
+ * 晾衣杆 (Drying Rod)
+ * 支持自动吸附衣服与衣架，吸附衣服时会自动生成衣架。
+ */
+export const dryingRodFurniture = {
+  type: 'drying_rod',
+  name: '晾衣杆',
+  unit: 'm',
+  defaultSize: { width: 1.2, depth: 0.45, height: 1.6 },
+  getHangingRods(size) {
+    const rodY = size.height * 0.93;
+    const halfLength = Math.max(0.1, size.width / 2 - 0.08);
+    return [{ y: rodY, z: 0, halfLength, radius: 0.014 }];
+  },
+  components: [
+    { id: 'frame', label: '金属杆架', defaultColor: '#cfd8dc' },
+    { id: 'accent', label: '脚垫与堵头', defaultColor: '#37474f' }
+  ],
+  build(registry, item, node, size) {
+    const w = size.width;
+    const d = size.depth;
+    const h = size.height;
+    const poleX = w / 2 - Math.min(0.08, w * 0.07);
+    const tubeD = 0.028;
+    const baseY = 0.024;
+    const rodY = h * 0.93;
+
+    // 1. 左右底座横脚管与前后防滑脚垫
+    [-1, 1].forEach((side) => {
+      const x = side * poleX;
+      // 前后底脚横管
+      cylinderComponent(registry, item, dryingRodFurniture, 'frame', {
+        diameterTop: tubeD,
+        diameterBottom: tubeD,
+        height: d * 0.92,
+        tessellation: 14
+      }, {
+        position: { x, y: baseY, z: 0 },
+        rotation: { x: Math.PI / 2, y: 0, z: 0 }
+      }, { parent: node });
+
+      // 前后防滑脚垫
+      [-1, 1].forEach((zSide) => {
+        cylinderComponent(registry, item, dryingRodFurniture, 'accent', {
+          diameterTop: tubeD * 1.28,
+          diameterBottom: tubeD * 1.38,
+          height: baseY * 1.2,
+          tessellation: 14
+        }, {
+          position: { x, y: baseY * 0.6, z: zSide * (d * 0.44) }
+        }, { parent: node });
+      });
+
+      // 垂直立柱（下粗外管 + 上细伸缩内管 + 锁紧套环）
+      const lowerH = (rodY - baseY) * 0.56;
+      const upperH = (rodY - baseY) * 0.44;
+      cylinderComponent(registry, item, dryingRodFurniture, 'frame', {
+        diameterTop: tubeD * 1.05,
+        diameterBottom: tubeD * 1.05,
+        height: lowerH,
+        tessellation: 14
+      }, {
+        position: { x, y: baseY + lowerH / 2, z: 0 }
+      }, { parent: node });
+
+      cylinderComponent(registry, item, dryingRodFurniture, 'accent', {
+        diameterTop: tubeD * 1.35,
+        diameterBottom: tubeD * 1.35,
+        height: 0.04,
+        tessellation: 14
+      }, {
+        position: { x, y: baseY + lowerH, z: 0 }
+      }, { parent: node });
+
+      cylinderComponent(registry, item, dryingRodFurniture, 'frame', {
+        diameterTop: tubeD * 0.86,
+        diameterBottom: tubeD * 0.86,
+        height: upperH,
+        tessellation: 14
+      }, {
+        position: { x, y: baseY + lowerH + upperH / 2, z: 0 }
+      }, { parent: node });
+
+      // 顶部三通连接件
+      sphereComponent(registry, item, dryingRodFurniture, 'accent', {
+        diameter: tubeD * 1.45,
+        segments: 12
+      }, {
+        position: { x, y: rodY, z: 0 }
+      }, { parent: node });
+    });
+
+    // 2. 底部双横撑加固杆（可用于稳固底座或搁置鞋盒）
+    const braceSpan = poleX * 2;
+    const braceY = baseY + 0.08;
+    [-d * 0.22, d * 0.22].forEach((zOff) => {
+      cylinderComponent(registry, item, dryingRodFurniture, 'frame', {
+        diameterTop: 0.018,
+        diameterBottom: 0.018,
+        height: braceSpan,
+        tessellation: 12
+      }, {
+        position: { x: 0, y: braceY, z: zOff },
+        rotation: { x: 0, y: 0, z: Math.PI / 2 }
+      }, { parent: node });
+    });
+
+    // 3. 顶部水平主挂衣横杆 + 两端防滑圆珠堵头
+    cylinderComponent(registry, item, dryingRodFurniture, 'frame', {
+      diameterTop: tubeD,
+      diameterBottom: tubeD,
+      height: w,
+      tessellation: 16
+    }, {
+      position: { x: 0, y: rodY, z: 0 },
+      rotation: { x: 0, y: 0, z: Math.PI / 2 }
+    }, { parent: node });
+
+    [-1, 1].forEach((side) => {
+      sphereComponent(registry, item, dryingRodFurniture, 'accent', {
+        diameter: tubeD * 1.42,
+        segments: 12
+      }, {
+        position: { x: side * (w / 2), y: rodY, z: 0 }
+      }, { parent: node });
+    });
+  }
+};
+
+/**
+ * X形晾衣架 (X-Shaped Drying Rack)
+ * 折叠 X 交叉金属管架，顶部双平行挂衣横杆，同样支持吸附衣服与衣架。
+ */
+export const xDryingRackFurniture = {
+  type: 'x_drying_rack',
+  name: 'X形晾衣架',
+  unit: 'm',
+  defaultSize: { width: 1.35, depth: 0.58, height: 1.35 },
+  getHangingRods(size) {
+    const rodY = size.height * 0.96;
+    const topHalfD = size.depth * 0.44;
+    const halfLength = Math.max(0.1, size.width / 2 - 0.12);
+    return [
+      { y: rodY, z: -topHalfD, halfLength, radius: 0.013 },
+      { y: rodY, z: topHalfD, halfLength, radius: 0.013 }
+    ];
+  },
+  components: [
+    { id: 'frame', label: '不锈钢管架', defaultColor: '#dce2e8' },
+    { id: 'accent', label: '铰链与脚套', defaultColor: '#455a64' }
+  ],
+  build(registry, item, node, size) {
+    const w = size.width;
+    const d = size.depth;
+    const h = size.height;
+    const sideX = w / 2 - Math.min(0.12, w * 0.1);
+    const tubeD = 0.024;
+    const footH = 0.025;
+    const topY = h * 0.96;
+    const bottomHalfD = d * 0.46;
+    const topHalfD = d * 0.44;
+
+    // 计算 X 交叉斜杆在 YZ 平面内的长度与倾角
+    const legSpanY = topY - footH;
+    const legSpanZ = bottomHalfD + topHalfD;
+    const legLength = Math.hypot(legSpanY, legSpanZ);
+    const legTiltX = Math.atan2(legSpanZ, legSpanY);
+    const crossY = footH + legSpanY * (bottomHalfD / legSpanZ);
+
+    // 1. 左右两侧 X 形交叉支撑架
+    [-1, 1].forEach((side) => {
+      const x = side * sideX;
+
+      // 斜杆 A：前下 -> 后上
+      cylinderComponent(registry, item, xDryingRackFurniture, 'frame', {
+        diameterTop: tubeD,
+        diameterBottom: tubeD,
+        height: legLength,
+        tessellation: 14
+      }, {
+        position: { x: x - side * 0.012, y: (footH + topY) / 2, z: (bottomHalfD - topHalfD) / 2 },
+        rotation: { x: -legTiltX, y: 0, z: 0 }
+      }, { parent: node });
+
+      // 斜杆 B：后下 -> 前上
+      cylinderComponent(registry, item, xDryingRackFurniture, 'frame', {
+        diameterTop: tubeD,
+        diameterBottom: tubeD,
+        height: legLength,
+        tessellation: 14
+      }, {
+        position: { x: x + side * 0.012, y: (footH + topY) / 2, z: (topHalfD - bottomHalfD) / 2 },
+        rotation: { x: legTiltX, y: 0, z: 0 }
+      }, { parent: node });
+
+      // X 交叉中轴转轴铰链
+      cylinderComponent(registry, item, xDryingRackFurniture, 'accent', {
+        diameterTop: tubeD * 1.5,
+        diameterBottom: tubeD * 1.5,
+        height: 0.055,
+        tessellation: 14
+      }, {
+        position: { x, y: crossY, z: 0 },
+        rotation: { x: 0, y: 0, z: Math.PI / 2 }
+      }, { parent: node });
+
+      // 底部防滑橡胶脚套
+      [-bottomHalfD, bottomHalfD].forEach((zFoot) => {
+        cylinderComponent(registry, item, xDryingRackFurniture, 'accent', {
+          diameterTop: tubeD * 1.25,
+          diameterBottom: tubeD * 1.4,
+          height: footH * 1.4,
+          tessellation: 12
+        }, {
+          position: { x, y: footH * 0.7, z: zFoot }
+        }, { parent: node });
+      });
+
+      // 顶部两端支撑连接套
+      [-topHalfD, topHalfD].forEach((zTop) => {
+        sphereComponent(registry, item, xDryingRackFurniture, 'accent', {
+          diameter: tubeD * 1.45,
+          segments: 12
+        }, {
+          position: { x, y: topY, z: zTop }
+        }, { parent: node });
+      });
+    });
+
+    // 2. 顶部前后两根水平晾衣主杆 + 两端防滑帽
+    [-topHalfD, topHalfD].forEach((zTop) => {
+      cylinderComponent(registry, item, xDryingRackFurniture, 'frame', {
+        diameterTop: tubeD * 1.05,
+        diameterBottom: tubeD * 1.05,
+        height: w,
+        tessellation: 16
+      }, {
+        position: { x: 0, y: topY, z: zTop },
+        rotation: { x: 0, y: 0, z: Math.PI / 2 }
+      }, { parent: node });
+
+      [-1, 1].forEach((side) => {
+        sphereComponent(registry, item, xDryingRackFurniture, 'accent', {
+          diameter: tubeD * 1.38,
+          segments: 12
+        }, {
+          position: { x: side * (w / 2), y: topY, z: zTop }
+        }, { parent: node });
+      });
+    });
+
+    // 3. 中部贯穿 X 轴心的横向加固撑杆（可晾晒毛巾/小件）
+    cylinderComponent(registry, item, xDryingRackFurniture, 'frame', {
+      diameterTop: tubeD * 0.82,
+      diameterBottom: tubeD * 0.82,
+      height: sideX * 2,
+      tessellation: 14
+    }, {
+      position: { x: 0, y: crossY, z: 0 },
+      rotation: { x: 0, y: 0, z: Math.PI / 2 }
+    }, { parent: node });
+
+    // 4. 下部前后横向加固细杆（防止支架外撇）
+    const lowerBraceY = footH + legSpanY * 0.24;
+    const lowerBraceZ = bottomHalfD * 0.52;
+    [-lowerBraceZ, lowerBraceZ].forEach((zOff) => {
+      cylinderComponent(registry, item, xDryingRackFurniture, 'frame', {
+        diameterTop: tubeD * 0.65,
+        diameterBottom: tubeD * 0.65,
+        height: sideX * 2,
+        tessellation: 12
+      }, {
+        position: { x: 0, y: lowerBraceY, z: zOff },
+        rotation: { x: 0, y: 0, z: Math.PI / 2 }
+      }, { parent: node });
+    });
+  }
+};

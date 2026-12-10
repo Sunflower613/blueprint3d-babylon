@@ -58,8 +58,13 @@ export const FURNITURE_CATEGORIES = [
 
 export const APPLIANCE_POWER_EFFECTS = Object.freeze({
   washing_machine: { label: '洗衣机', glowComponents: ['panel', 'glass'], color: '#4fc3f7', pulse: true },
+  top_load_washing_machine: { label: '波轮洗衣机', glowComponents: ['panel'], color: '#4fc3f7', pulse: true },
+  water_heater: { label: '热水器', glowComponents: ['display'], color: '#ff8a65', pulse: true },
   tv: { label: '电视机', glowComponents: ['screen'], color: '#64b5f6', pulse: true },
   computer: { label: '电脑', glowComponents: ['screen', 'keyboard'], color: '#81d4fa', pulse: true },
+  laptop: { label: '笔记本电脑', glowComponents: ['screen', 'keyboard'], color: '#81d4fa', pulse: true },
+  keyboard: { label: '键盘', glowComponents: ['accent'], color: '#4fc3f7', pulse: true },
+  mouse: { label: '鼠标', glowComponents: ['accent'], color: '#4fc3f7', pulse: true },
   projector: {
     label: '投影仪',
     glowComponents: ['lens'],
@@ -95,6 +100,8 @@ export const APPLIANCE_POWER_EFFECTS = Object.freeze({
   electric_fan: { label: '电风扇', glowComponents: ['base'], color: '#80cbc4', motion: 'oscillate' },
   aroma_diffuser: { label: '香薰机', glowComponents: ['body'], color: '#b2ebf2', pulse: true },
   hair_dryer: { label: '吹风机', glowComponents: ['nozzle'], color: '#ff8a65', motion: 'vibrate' },
+  floor_scrubber: { label: '洗地机', glowComponents: ['display', 'tank'], color: '#29b6f6', pulse: true },
+  printer: { label: '打印机', glowComponents: ['accent', 'panel'], color: '#4fc3f7', pulse: true },
   fridge: { label: '冰箱', glowComponents: ['display'], color: '#80d8ff', pulse: true },
   microwave: { label: '微波炉', glowComponents: ['window', 'button'], color: '#ffb74d', pulse: true },
   stove: { label: '炉具', glowComponents: ['burners'], color: '#40c4ff', pulse: true },
@@ -135,6 +142,193 @@ const furnitureModules = [
   { module: clothingModule, category: 'clothing' }
 ];
 
+const VALID_CATEGORY_IDS = new Set(
+  FURNITURE_CATEGORIES.map((category) => category.id).filter((id) => id !== 'all')
+);
+
+/**
+ * 家具跨分类映射表（主分类仍由所属模块决定，此处声明额外归属的功能/空间分类）
+ * 注：凡注册在 APPLIANCE_POWER_EFFECTS 中的电器会自动归入 'appliances'，无需在此重复填写。
+ */
+export const FURNITURE_EXTRA_CATEGORIES = Object.freeze({
+  // 家电 -> 对应使用空间
+  washing_machine: ['bathroom'],
+  top_load_washing_machine: ['bathroom'],
+  hair_dryer: ['bathroom', 'bedroom'],
+  floor_scrubber: ['bathroom'],
+  computer: ['bedroom'],
+  laptop: ['bedroom'],
+  keyboard: ['bedroom'],
+  mouse: ['bedroom'],
+  mouse_pad: ['bedroom'],
+  printer: ['bedroom'],
+  aroma_diffuser: ['decor', 'bedroom'],
+  vintage_record_player: ['decor'],
+  vending_machine: ['outdoor'],
+
+  // 厨房 -> 储物/台面/餐厨扩展（所有厨房通电家电由 APPLIANCE_POWER_EFFECTS 自动归入 appliances）
+  cabinet_kitchen: ['storage'],
+  sink_cabinet: ['storage'],
+  kitchen_hooks: ['storage'],
+  kitchenware: ['storage'],
+  spice_rack: ['storage'],
+  knife_block: ['storage'],
+
+  // 浴室 -> 储物/装饰/清洁
+  bathroom_mirror_cabinet: ['storage', 'decor'],
+  bathroom_shelf: ['storage'],
+  towel_rack: ['storage'],
+  mirror_bathroom: ['decor'],
+  broom: ['storage'],
+  mop: ['storage'],
+  straw_broom: ['storage', 'outdoor'],
+  dustpan: ['storage'],
+
+  // 卧室 -> 坐具/桌台/储物/装饰
+  bed_bench: ['seating', 'storage'],
+  hammock: ['seating', 'outdoor'],
+  vanity: ['tables', 'storage'],
+  desk_calendar: ['decor'],
+  luxury_perfumes: ['decor'],
+
+  // 储物 -> 卧室/桌台/厨房/服饰/户外
+  wardrobe: ['bedroom', 'clothing'],
+  nightstand: ['bedroom', 'tables'],
+  chest_drawers: ['bedroom'],
+  coat_rack: ['clothing'],
+  console: ['tables'],
+  drawer_cabinet: ['tables', 'bedroom'],
+  sideboard: ['kitchen', 'tables'],
+  wine_rack: ['kitchen'],
+  parcel_locker: ['outdoor'],
+
+  // 座具 -> 户外/卧室
+  adirondack_chair: ['outdoor'],
+  bench: ['outdoor'],
+  deckchair: ['outdoor'],
+  folding_camping_chair: ['outdoor'],
+  hanging_egg_chair: ['outdoor'],
+  rattan_lounge_chair: ['outdoor'],
+  officechair: ['bedroom'],
+
+  // 桌台 -> 户外/卧室/厨房/储物
+  bistro_table: ['outdoor'],
+  garden_side_table: ['outdoor'],
+  patio_dining_table: ['outdoor'],
+  picnic_table: ['outdoor'],
+  rattan_coffee_table: ['outdoor'],
+  desk: ['bedroom'],
+  computer_desk: ['bedroom'],
+  bedside_desk: ['bedroom', 'storage'],
+  table: ['kitchen'],
+  dining_table_long: ['kitchen'],
+  round_table: ['kitchen'],
+
+  // 户外 -> 坐具/桌台/储物/景观/盆栽/厨房/家电
+  outdoor_stone_stool: ['seating', 'landscape'],
+  outdoor_dragon_bubble_stone_stool: ['seating', 'landscape'],
+  outdoor_plastic_stool: ['seating'],
+  patio_swing: ['seating'],
+  poolside_daybed: ['seating'],
+  hammock_stand: ['seating'],
+  outdoor_mahjong_table: ['tables'],
+  outdoor_stone_chess_table: ['tables', 'landscape'],
+  potting_bench: ['tables'],
+  outdoor_storage_box: ['storage'],
+  trellis_screen: ['storage', 'plants'],
+  planter_box: ['plants', 'flora'],
+  raised_garden_bed: ['plants', 'flora'],
+  flower_arch: ['plants', 'flora', 'landscape'],
+  barbecue_grill: ['kitchen'],
+  patio_heater: ['appliances'],
+  birdbath: ['landscape'],
+  garden_fountain: ['landscape'],
+  garden_bridge: ['landscape'],
+  gazebo: ['landscape'],
+  pergola: ['landscape'],
+  landscape_euro_pond_sculpture: ['landscape'],
+  landscape_marble_bridge: ['landscape'],
+  landscape_marble_fountain: ['landscape'],
+
+  // 灯具 -> 户外/景观/卧室/装饰
+  garden_bollard_light: ['outdoor', 'landscape'],
+  garden_lantern: ['outdoor', 'landscape'],
+  garden_lantern_post: ['outdoor', 'landscape'],
+  landscape_stone_lantern: ['outdoor', 'landscape'],
+  bedside_lamp_light: ['bedroom'],
+  desk_lamp_light: ['bedroom'],
+  chinese_red_lantern: ['decor', 'outdoor'],
+  lava_lamp_light: ['decor', 'bedroom'],
+  neon_sign_light: ['decor'],
+
+  // 装饰 -> 储物/卫浴/卧室/服饰/盆栽/景观
+  storage_basket: ['storage'],
+  parcel_box: ['storage'],
+  trash_bin: ['storage', 'bathroom', 'kitchen'],
+  flip_trash_bin: ['storage', 'bathroom', 'kitchen'],
+  round_wall_hook: ['storage', 'bathroom', 'clothing'],
+  mirror_wall: ['bedroom', 'clothing'],
+  mirror_framed_wall: ['bedroom', 'bathroom'],
+  mirror_round_wall: ['bedroom', 'bathroom'],
+  mirror_rounded_wall: ['bedroom', 'bathroom'],
+  mini_cactus: ['plants'],
+  vase: ['plants'],
+  landscape_rockery_aquarium: ['landscape'],
+  scented_candle: ['bedroom'],
+  tissue_box: ['bedroom', 'bathroom'],
+
+  // 服饰 -> 储物/户外
+  clothes_hanger: ['storage'],
+  drying_rod: ['storage', 'outdoor'],
+  x_drying_rack: ['storage', 'outdoor'],
+
+  // 布艺 -> 坐具/卧室/装饰
+  cushion: ['seating', 'bedroom', 'decor'],
+
+  // 盆栽 -> 户外
+  balcony_flower_box: ['outdoor']
+});
+
+function resolveFurnitureCategories(item, primaryCategory) {
+  const result = [];
+  const addCategory = (catId) => {
+    if (catId && VALID_CATEGORY_IDS.has(catId) && !result.includes(catId)) {
+      result.push(catId);
+    }
+  };
+
+  // 1. 主分类永远排首位，保证向后兼容
+  addCategory(primaryCategory);
+
+  // 2. 单品显式声明的 categories / extraCategories
+  if (Array.isArray(item.categories)) {
+    item.categories.forEach(addCategory);
+  }
+  if (Array.isArray(item.extraCategories)) {
+    item.extraCategories.forEach(addCategory);
+  }
+
+  // 3. 集中维护的跨分类映射
+  const mappedExtras = FURNITURE_EXTRA_CATEGORIES[item.type];
+  if (Array.isArray(mappedExtras)) {
+    mappedExtras.forEach(addCategory);
+  }
+
+  // 4. 通用属性自动归类规则
+  // 所有受控通电电器（厨房家电、热水器等）自动归入“家电”分类
+  if (APPLIANCE_POWER_EFFECTS[item.type]) {
+    addCategory('appliances');
+  }
+
+  // 布艺类地毯与窗帘/百叶帘同样属于装饰与卧室软装
+  if (primaryCategory === 'textiles' && item.type !== 'cushion') {
+    addCategory('decor');
+    addCategory('bedroom');
+  }
+
+  return result;
+}
+
 export const FURNITURE_LIST = [];
 
 for (const { module, category } of furnitureModules) {
@@ -149,11 +343,31 @@ for (const { module, category } of furnitureModules) {
       item.powerEffect = APPLIANCE_POWER_EFFECTS[item.type];
     }
 
+    item.categories = resolveFurnitureCategories(item, category);
+
     if (!FURNITURE_DEFINITIONS[item.type]) {
       FURNITURE_LIST.push(item);
     }
     FURNITURE_DEFINITIONS[item.type] = item;
   }
+}
+
+export function getFurnitureCategories(definition) {
+  if (!definition) return [];
+  if (Array.isArray(definition.categories) && definition.categories.length > 0) {
+    return definition.categories;
+  }
+  return definition.category ? [definition.category] : [];
+}
+
+export function furnitureMatchesCategory(definition, categoryId) {
+  if (!definition) return false;
+  if (!categoryId || categoryId === 'all') return true;
+  return getFurnitureCategories(definition).includes(categoryId);
+}
+
+export function getFurnitureByCategory(categoryId, list = FURNITURE_LIST) {
+  return list.filter((definition) => furnitureMatchesCategory(definition, categoryId));
 }
 
 

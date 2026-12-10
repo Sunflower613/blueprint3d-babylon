@@ -211,6 +211,24 @@ export function snapWorldPointForFurniture(type, x, z) {
     }
   }
 
+  if (Topology.canSnapToHangingRod(type)) {
+    const floorId = Context.testMap.getCurrentFloorId();
+    const allItems = Context.testMap.getEntities('item') || [];
+    const getDef = (t) => Context.testMap.getFurnitureDefinition(t);
+    const rodNearby = Topology.findHangingRodNearby({ ...item, x, z, floorId, id: null }, allItems, floorId, getDef);
+    if (rodNearby) {
+      const snappedRod = Topology.snapToHangingRod({ ...item, x, z, floorId, id: null }, rodNearby, getDef);
+      if (snappedRod) {
+        return {
+          x: snappedRod.x,
+          z: snappedRod.z,
+          rotation: snappedRod.rotation,
+          elevation: snappedRod.elevation
+        };
+      }
+    }
+  }
+
   if (!Context.snapEnabled || !Context.snapSize) {
     return { x: Number(x.toFixed(3)), z: Number(z.toFixed(3)) };
   }

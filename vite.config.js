@@ -14,12 +14,16 @@ function sendJson(res, statusCode, payload) {
 
 function serveFurnitureImage(req, res, next) {
   const urlPath = req.url ? req.url.split('?')[0] : '';
-  if (!urlPath.startsWith('/__furniture-images__/')) {
+  let requestedName = '';
+  if (urlPath.startsWith('/__furniture-images__/')) {
+    requestedName = decodeURIComponent(urlPath.slice('/__furniture-images__/'.length));
+  } else if (urlPath.startsWith('/src/furniture/image/')) {
+    requestedName = decodeURIComponent(urlPath.slice('/src/furniture/image/'.length));
+  } else {
     next();
     return;
   }
 
-  const requestedName = decodeURIComponent(urlPath.slice('/__furniture-images__/'.length));
   const safeName = path.basename(requestedName);
   const filePath = path.join(furnitureImageDir, safeName);
 
@@ -99,8 +103,21 @@ function copyFurnitureImagesPlugin() {
   };
 }
 
+function furnitureImagesMiddlewarePlugin() {
+  return {
+    name: 'furniture-images-middleware',
+    configureServer(server) {
+      server.middlewares.use(serveFurnitureImage);
+      server.middlewares.use(handleSaveImage);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(serveFurnitureImage);
+    }
+  };
+}
+
 export default defineConfig(({ command }) => ({
-  plugins: [copyFurnitureImagesPlugin()],
+  plugins: [furnitureImagesMiddlewarePlugin(), copyFurnitureImagesPlugin()],
   root: 'example',
   base: command === 'serve' ? '/' : '/blueprint3d-babylon/example/',
   optimizeDeps: {
@@ -133,10 +150,6 @@ export default defineConfig(({ command }) => ({
         './js/Viewer3D.js',
         './js/Viewer3DHandles.js'
       ]
-    },
-    configureServer(server) {
-      server.middlewares.use(serveFurnitureImage);
-      server.middlewares.use(handleSaveImage);
     }
   },
   resolve: {

@@ -92,6 +92,7 @@ export function updateFurniturePlacement(point) {
     x: snapped.x,
     z: snapped.z,
     rotation: snapped.rotation !== undefined ? snapped.rotation : point.rotation,
+    elevation: snapped.elevation !== undefined ? snapped.elevation : point.elevation,
     wallId: snapped.wallId || point.wallId,
     side: point.side
   };
@@ -185,8 +186,10 @@ function update3DPreview() {
   const room = Context.testMap.getRoomAt(placement.point.x, placement.point.z);
   const roomY = Number(room?.elevation || 0);
   const wallHeight = Number(Context.testMap.getProjectMetadata().wallHeight || 2.8);
-  let elevation = 0;
-  if (definition.placeType === 'ceiling') {
+  let elevation = placement.point.elevation !== undefined ? Number(placement.point.elevation) : 0;
+  if (placement.point.elevation !== undefined) {
+    elevation = Number(placement.point.elevation);
+  } else if (definition.placeType === 'ceiling') {
     elevation = Math.max(0, wallHeight - size.height);
   } else if (definition.placeType === 'wall') {
     const isCurtain = placement.type.toLowerCase().includes('curtain') || placement.type.toLowerCase().includes('blind');

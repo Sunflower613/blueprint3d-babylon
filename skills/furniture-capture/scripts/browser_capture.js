@@ -252,7 +252,7 @@
 
     // 截图并上传
     try {
-      const dataUrl = await BABYLON.Tools.CreateScreenshotAsync(engine, camera, { precision: 1 });
+      const dataUrl = await BABYLON.Tools.CreateScreenshotAsync(engine, camera, { width: 256, height: 256 });
       let savedOk = false;
       try {
         const response = await fetch('http://localhost:3001/save-image', {

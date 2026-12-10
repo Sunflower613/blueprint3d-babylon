@@ -308,3 +308,91 @@ export function createCone(registry, name, size, transform = {}, options = {}) {
   setTransform(mesh, transform);
   return registerOrApplyOptions(registry, mesh, options);
 }
+
+/**
+ * 构建正立面（XY 平面）为竖立等腰三角形、沿 Z 轴拉伸厚度的三棱柱
+ */
+export function createUprightTriangle(registry, name, size, transform = {}, options = {}) {
+  const width = size.width || 1;
+  const height = size.height || 1;
+  const depth = size.depth || 1;
+
+  const halfW = width / 2;
+  const halfH = height / 2;
+  const halfD = depth / 2;
+
+  const positions = [
+    // 1. 正面 (Z = +halfD, 法线 +Z)
+    -halfW, -halfH, +halfD,
+    +halfW, -halfH, +halfD,
+    0, +halfH, +halfD,
+
+    // 2. 背面 (Z = -halfD, 法线 -Z)
+    +halfW, -halfH, -halfD,
+    -halfW, -halfH, -halfD,
+    0, +halfH, -halfD,
+
+    // 3. 底面 (Y = -halfH, 法线 -Y)
+    -halfW, -halfH, -halfD,
+    +halfW, -halfH, -halfD,
+    +halfW, -halfH, +halfD,
+    -halfW, -halfH, +halfD,
+
+    // 4. 左斜面 (外法线 -X, +Y)
+    -halfW, -halfH, -halfD,
+    -halfW, -halfH, +halfD,
+    0, +halfH, +halfD,
+    0, +halfH, -halfD,
+
+    // 5. 右斜面 (外法线 +X, +Y)
+    +halfW, -halfH, +halfD,
+    +halfW, -halfH, -halfD,
+    0, +halfH, -halfD,
+    0, +halfH, +halfD
+  ];
+
+  const uvs = [
+    // 正面
+    0, 0,  1, 0,  0.5, 1,
+    // 背面
+    0, 0,  1, 0,  0.5, 1,
+    // 底面
+    0, 0,  1, 0,  1, 1,  0, 1,
+    // 左斜面
+    0, 0,  1, 0,  1, 1,  0, 1,
+    // 右斜面
+    0, 0,  1, 0,  1, 1,  0, 1
+  ];
+
+  const indices = [
+    // 正面
+    0, 2, 1,
+    // 背面
+    3, 5, 4,
+    // 底面
+    6, 9, 8,
+    6, 8, 7,
+    // 左斜面
+    10, 13, 12,
+    10, 12, 11,
+    // 右斜面
+    14, 17, 16,
+    14, 16, 15
+  ];
+
+  const normals = [];
+  BABYLON.VertexData.ComputeNormals(positions, indices, normals);
+
+  const vertexData = new BABYLON.VertexData();
+  vertexData.positions = positions;
+  vertexData.indices = indices;
+  vertexData.normals = normals;
+  vertexData.uvs = uvs;
+
+  const scene = registry?.scene || registry?.renderer?.scene;
+  const mesh = new BABYLON.Mesh(name, scene);
+  vertexData.applyToMesh(mesh);
+
+  setTransform(mesh, transform);
+  return registerOrApplyOptions(registry, mesh, options);
+}

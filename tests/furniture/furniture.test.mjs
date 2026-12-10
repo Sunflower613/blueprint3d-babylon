@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   FURNITURE_CATEGORIES,
+  customUprightTriangleFurniture,
   FURNITURE_LIST,
   customCubeFurniture,
   customCylinderFurniture,
@@ -19,7 +20,7 @@ test('exposes custom furniture category', () => {
 
 test('contains custom furniture in list', () => {
   const customItems = FURNITURE_LIST.filter((item) => item.category === 'custom');
-  assert.equal(customItems.length, 6, 'Should contain exactly 6 custom furniture items');
+  assert.equal(customItems.length, 7, 'Should contain exactly 7 custom furniture items');
 
   const types = customItems.map((item) => item.type);
   assert.ok(types.includes('custom_cube'));
@@ -28,10 +29,12 @@ test('contains custom furniture in list', () => {
   assert.ok(types.includes('custom_right_triangle'));
   assert.ok(types.includes('custom_half_cylinder'));
   assert.ok(types.includes('custom_cone'));
+  assert.ok(types.includes('custom_upright_triangle'));
 });
 
 test('validates custom furniture structures', () => {
   const customItems = [
+    customUprightTriangleFurniture,
     customCubeFurniture,
     customCylinderFurniture,
     customSphereFurniture,
@@ -51,7 +54,7 @@ test('validates custom furniture structures', () => {
 
 test('contains clothing furniture in list', () => {
   const clothingItems = FURNITURE_LIST.filter((item) => item.category === 'clothing');
-  assert.equal(clothingItems.length, 53, 'Should contain exactly 53 clothing items');
+  assert.equal(clothingItems.length, 56, 'Should contain exactly 56 clothing items');
 
   const clothingCategory = FURNITURE_CATEGORIES.find((cat) => cat.id === 'clothing');
   assert.ok(clothingCategory, 'Clothing category should exist');
@@ -61,6 +64,9 @@ test('contains clothing furniture in list', () => {
   assert.ok(types.includes('clothing_mannequin_male'));
   assert.ok(types.includes('clothing_mannequin_female'));
   assert.ok(types.includes('clothing_mannequin_child'));
+  assert.ok(types.includes('clothes_hanger'));
+  assert.ok(types.includes('drying_rod'));
+  assert.ok(types.includes('x_drying_rack'));
 
   for (const item of clothingItems) {
     assert.ok(item.type);

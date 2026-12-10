@@ -1272,7 +1272,7 @@ export function initUiEventListeners() {
       
       const isShelfSelected = selectedItem && selectedDef && supportedTypes.includes(selectedDef.type);
       const isMannequinSelected = selectedItem && selectedDef && selectedDef.type.includes('clothing_mannequin');
-      const isAddingClothing = definition.type.startsWith('clothing_') && !definition.type.includes('mannequin');
+      const isAddingClothing = definition.type.startsWith('clothing_') && !definition.type.includes('mannequin') && definition.type !== 'clothes_hanger' && definition.type !== 'drying_rod' && definition.type !== 'x_drying_rack';
       
       if (isShelfSelected) {
         x = selectedItem.x;

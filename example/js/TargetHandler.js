@@ -145,7 +145,7 @@ export function showObjectContextMenu(target, clientX, clientY) {
   let isLidOpen = false;
   if (target.type === 'item') {
     const item = ctx.testMap.getEntity('item', target.id);
-    if (item && item.type === 'toilet') {
+    if (item && (item.type === 'toilet' || ctx.testMap.getFurnitureDefinition(item.type)?.lidControllable === true)) {
       isToilet = true;
       isLidOpen = item.lidOpen === true;
     }

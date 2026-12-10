@@ -6,6 +6,7 @@ import {
   FURNITURE_LIST,
   FURNITURE_CATEGORIES,
   MATERIAL_CATEGORIES,
+  furnitureMatchesCategory,
   getFurnitureThumbnailUrl
 } from '../../src/index.js';
 
@@ -108,6 +109,7 @@ export async function registerCustomFurniture(source) {
     if (validationError) throw new Error(validationError);
 
     definition.category = 'custom';
+    definition.categories = ['custom'];
     definition.defaultSize = {
       width: Number(definition.defaultSize.width),
       depth: Number(definition.defaultSize.depth),
@@ -268,7 +270,7 @@ export function renderFurnitureGrid() {
   document.getElementById('furniture-upload-actions')?.classList.toggle('hidden', selectedCategory !== 'custom');
 
   const filtered = FURNITURE_LIST.filter((definition) =>
-    (selectedCategory === 'all' || definition.category === selectedCategory) &&
+    furnitureMatchesCategory(definition, selectedCategory) &&
     (!searchQuery || definition.name.toLowerCase().includes(searchQuery))
   );
 
@@ -337,23 +339,11 @@ export function renderFurnitureGrid() {
       img.onload = () => {
         if (img.src !== transparentGIF) img.classList.remove('placeholder-active', 'loading');
       };
-      img.onerror = async () => {
+      img.onerror = () => {
         img.onerror = null;
-        try {
-          const fallbackUrl = await resolveFurnitureThumbnailUrl(fallbackFurnitureType);
-          if (!fallbackUrl) throw new Error('No fallback loader');
-          img.onerror = () => {
-            img.onerror = null;
-            img.src = transparentGIF;
-            img.classList.add('placeholder-active');
-            img.classList.remove('loading');
-          };
-          img.src = fallbackUrl;
-        } catch {
-          img.src = transparentGIF;
-          img.classList.add('placeholder-active');
-          img.classList.remove('loading');
-        }
+        img.src = transparentGIF;
+        img.classList.add('placeholder-active');
+        img.classList.remove('loading');
       };
 
       if (definition.thumbnail) {

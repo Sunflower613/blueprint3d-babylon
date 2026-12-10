@@ -1,5 +1,5 @@
 import { createBlueprintMaterial, materialPreviewColor } from '../core/materials.js';
-import { createBox, createCylinder, createSphere, createLathe, createRightTriangle, createHalfCylinder, createCone, orientBoxTextureCoordinates } from '../core/primitives.js';
+import { createBox, createCylinder, createSphere, createLathe, createRightTriangle, createUprightTriangle, createHalfCylinder, createCone, orientBoxTextureCoordinates } from '../core/primitives.js';
 
 export function getComponentColor(item, definition, componentId) {
   const component = definition.components.find((candidate) => candidate.id === componentId);
@@ -99,6 +99,14 @@ export function latheComponent(registry, item, definition, componentId, options,
 
 export function rightTriangleComponent(registry, item, definition, componentId, dimensions, transform, options = {}) {
   const mesh = createRightTriangle(registry, `${item.id}_${componentId}`, dimensions, transform, {
+    ...options,
+    material: getComponentMaterial(registry, item, definition, componentId)
+  });
+  return markComponent(mesh, item, componentId);
+}
+
+export function uprightTriangleComponent(registry, item, definition, componentId, dimensions, transform, options = {}) {
+  const mesh = createUprightTriangle(registry, `${item.id}_${componentId}`, dimensions, transform, {
     ...options,
     material: getComponentMaterial(registry, item, definition, componentId)
   });

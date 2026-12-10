@@ -595,7 +595,7 @@ function isItemInteractive(item, def) {
   if (!item || !def) return false;
   const hasInteraction = def.interaction && typeof def.interaction.getInteractionPoints === 'function';
   const isLighting = def.category === 'lighting' || def.lightSource;
-  const isAppliance = def.category === 'appliances';
+  const isAppliance = !!(def.powerEffect || def.isSwitchable);
   const isLightingEntity = !!item.lightId;
   const isSwitchable = !!(isLighting || isAppliance || isLightingEntity || def.powerEffect || def.isSwitchable);
   const isWaterContainer = def.waterControllable === true;
@@ -784,7 +784,7 @@ function executeInteraction(Context) {
         
         // 区分家电、窗帘和地毯等普通家具：是否是可开关/拉合设备
         const isLighting = def && (def.category === 'lighting' || def.lightSource);
-        const isAppliance = def && def.category === 'appliances';
+        const isAppliance = !!(def && (def.powerEffect || def.isSwitchable));
         const isLightingEntity = !!item.lightId;
         const isCurtain = def && (
           item.type.toLowerCase().includes('curtain') ||
@@ -794,14 +794,14 @@ function executeInteraction(Context) {
         );
         const isSwitchable = !!(isLighting || isAppliance || isLightingEntity || isCurtain || def?.powerEffect || def?.isSwitchable);
 
-        // 区分水槽凹槽放水与马桶开合盖
+        // 区分水槽凹槽放水与可开合盖家具（马桶、翻盖垃圾桶等）
         const isWaterContainer = def?.waterControllable === true;
-        const isToilet = def && item.type.includes('toilet');
+        const isLidOnly = !!(def && (item.type.includes('toilet') || (def.lidControllable === true && !isSwitchable)));
 
-        if (isSwitchable || isToilet) {
-          const prevOn = isToilet ? (item.lidOpen === true) : (item.isOn !== false);
+        if (isSwitchable || isLidOnly) {
+          const prevOn = isLidOnly ? (item.lidOpen === true) : (item.isOn !== false);
           const targetState = !prevOn;
-          if (isToilet) {
+          if (isLidOnly) {
             if (Context.entityManager && typeof Context.entityManager.toggleItemLid === 'function') {
               Context.entityManager.toggleItemLid(id);
             }

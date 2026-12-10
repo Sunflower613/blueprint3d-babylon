@@ -1,4 +1,4 @@
-import { boxComponent, cylinderComponent, sphereComponent, rightTriangleComponent, halfCylinderComponent, coneComponent } from './_helpers.js';
+import { boxComponent, cylinderComponent, sphereComponent, rightTriangleComponent, uprightTriangleComponent, halfCylinderComponent, coneComponent } from './_helpers.js';
 
 // 1. 自定义方块 (Custom Cube)
 export const customCubeFurniture = {
@@ -91,6 +91,22 @@ export const customConeFurniture = {
   ],
   build(registry, item, node, size) {
     coneComponent(registry, item, customConeFurniture, 'cone', {
+      width: size.width, height: size.height, depth: size.depth
+    }, { position: { x: 0, y: size.height / 2, z: 0 } }, { parent: node });
+  }
+};
+
+// 7. 自定义竖立三角形 (Custom Upright Triangle)
+export const customUprightTriangleFurniture = {
+  type: 'custom_upright_triangle',
+  name: '竖立三角形',
+  unit: 'm',
+  defaultSize: { width: 1, depth: 0.3, height: 1 },
+  components: [
+    { id: 'uprightTriangle', label: '竖立三角形', defaultColor: '#e0e0e0' }
+  ],
+  build(registry, item, node, size) {
+    uprightTriangleComponent(registry, item, customUprightTriangleFurniture, 'uprightTriangle', {
       width: size.width, height: size.height, depth: size.depth
     }, { position: { x: 0, y: size.height / 2, z: 0 } }, { parent: node });
   }

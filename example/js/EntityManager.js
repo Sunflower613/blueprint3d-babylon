@@ -1,5 +1,22 @@
 import { pointInRoom, Topology } from '../../src/index.js';
-const { getItemsOnBookshelf, getItemsOnTable, getItemSizeInMetres, isBigBedroomItem, isBigKitchenBathItem, isTabletopSurfaceDefinition, calculateSnappedPosition, snapToGridSegmentCenter } = Topology;
+const {
+  getItemsOnBookshelf,
+  getItemsOnTable,
+  getItemsOnHangingRod,
+  getItemSizeInMetres,
+  isBigBedroomItem,
+  isBigKitchenBathItem,
+  isTabletopSurfaceDefinition,
+  isHangingRodDefinition,
+  isHangerType,
+  isHangableClothingType,
+  canSnapToHangingRod,
+  findHangingRodNearby,
+  snapToHangingRod,
+  getHangingRodRails,
+  calculateSnappedPosition,
+  snapToGridSegmentCenter
+} = Topology;
 
 const INCHES_PER_UNIT = 39.37;
 
@@ -204,6 +221,8 @@ export class EntityManager {
     };
 
     let patch = {};
+    let snappedHangingRod = null;
+    let rodSnapResult = null;
 
     if (definition.placeType === 'wall') {
       // 挂墙物体逻辑（例如壁灯、窗帘）
@@ -326,7 +345,7 @@ export class EntityManager {
           patch.elevation = 0;
         }
       } else if (item.elevation === undefined || item.elevation === 0) {
-        patch.elevation = defaultWallElevation(itemHeight, wallHeight);
+        patch.elevation = defaultWallElevation(itemHeight, wallHeight, definition.defaultElevation ?? 0.85);
       }
     } else if (definition.placeType === 'ceiling') {
       // 天花板物体逻辑
@@ -337,7 +356,42 @@ export class EntityManager {
       // 普通地板物体逻辑
       patch.x = snapped.x;
       patch.z = snapped.z;
-      if (this.opts.canPlaceOnTable(item, definition)) {
+      if (canSnapToHangingRod(item.type)) {
+        const allItems = this.opts.testMap.getEntities('item') || [];
+        const currentFloorId = item.floorId || this.opts.testMap.getCurrentFloorId?.();
+        const getDef = (t) => this.opts.testMap.getFurnitureDefinition(t);
+        const rodNearby = findHangingRodNearby(
+          { ...item, x: snapped.x, z: snapped.z, floorId: currentFloorId },
+          allItems,
+          currentFloorId,
+          getDef
+        );
+        if (rodNearby) {
+          const rodSnap = snapToHangingRod(
+            { ...item, x: snapped.x, z: snapped.z, floorId: currentFloorId },
+            rodNearby,
+            getDef
+          );
+          if (rodSnap) {
+            snappedHangingRod = rodNearby;
+            rodSnapResult = rodSnap;
+            if (isFinished) {
+              patch.x = rodSnap.x;
+              patch.z = rodSnap.z;
+              patch.elevation = rodSnap.elevation;
+              patch.rotation = rodSnap.rotation;
+              patch.hangingRodId = rodNearby.id;
+            } else {
+              patch.elevation = rodSnap.elevation;
+              patch.rotation = rodSnap.rotation;
+            }
+          }
+        } else if (isFinished && (item.hangingRodId || item.attachedHangerId)) {
+          patch.hangingRodId = null;
+          patch.attachedHangerId = null;
+        }
+      }
+      if (!snappedHangingRod && this.opts.canPlaceOnTable(item, definition)) {
         if (isFinished) {
           // 移动完毕：触发搁板/桌面磁吸定位
           const bookshelfBelow = this.opts.findBookshelfNearby ? this.opts.findBookshelfNearby(item) : null;
@@ -427,7 +481,7 @@ export class EntityManager {
       patch.roomId = room.id;
     } else {
       patch.roomId = null;
-      if (definition.placeType !== 'wall' && definition.placeType !== 'ceiling') {
+      if (definition.placeType !== 'wall' && definition.placeType !== 'ceiling' && !snappedHangingRod) {
         patch.elevation = 0;
       }
     }
@@ -450,6 +504,9 @@ export class EntityManager {
 
     if (requiresRuntimeRebuild) this.opts.testMap.refreshRendering();
     else this.opts.testMap.syncEntityPreview('item', item.id);
+    if (isFinished && snappedHangingRod && rodSnapResult && isHangableClothingType(item.type)) {
+      this.ensureHangerForClothingOnRod(item.id, snappedHangingRod, rodSnapResult, room);
+    }
     this.updateChildrenOnBookshelf({ ...item, x: updatedX, z: updatedZ, rotation: updatedRotation, elevation: updatedElevation }, beforeState);
     this.opts.renderPlan();
   }
@@ -974,6 +1031,115 @@ export class EntityManager {
    * @param {Object} bookshelf - 目标书架家具对象
    * @param {Object} beforeState - 移动前书架的状态 { x, z, rotation, elevation }
    */
+  /**
+   * 衣服吸附到晾衣杆时，自动复用已有衣架或生成新衣架并关联
+   */
+  ensureHangerForClothingOnRod(clothingItemId, rodItem, rodSnap, room) {
+    const clothingItem = this.opts.testMap.getEntity('item', clothingItemId);
+    if (!clothingItem || !rodItem || !rodSnap?.hangerPose) return null;
+
+    const allItems = this.opts.testMap.getEntities('item') || [];
+    const hangerPose = rodSnap.hangerPose;
+    const floorId = clothingItem.floorId || rodItem.floorId || this.opts.testMap.getCurrentFloorId?.();
+
+    // 1. 若该衣服已经关联了衣架且衣架仍在场景中，同步移动该衣架
+    if (clothingItem.attachedHangerId) {
+      const boundHanger = this.opts.testMap.getEntity('item', clothingItem.attachedHangerId);
+      if (boundHanger && isHangerType(boundHanger.type)) {
+        this.opts.testMap.executeCommand('updateItem', {
+          itemId: boundHanger.id,
+          patch: {
+            x: hangerPose.x,
+            z: hangerPose.z,
+            elevation: hangerPose.elevation,
+            rotation: hangerPose.rotation,
+            hangingRodId: rodItem.id,
+            roomId: room ? room.id : null
+          },
+          rebuild: false
+        });
+        this.opts.testMap.syncEntityPreview('item', boundHanger.id);
+        return boundHanger;
+      }
+    }
+
+    // 2. 若吸附位置附近已存在一个未被其他衣物占用的空衣架，直接复用并精准对齐
+    const occupiedHangerIds = new Set(
+      allItems
+        .filter((candidate) => candidate.id !== clothingItemId && candidate.attachedHangerId)
+        .map((candidate) => candidate.attachedHangerId)
+    );
+    let reusableHanger = null;
+    let minHangerDist = 0.12;
+    for (const candidate of allItems) {
+      if (!candidate || candidate.id === clothingItemId) continue;
+      if (!isHangerType(candidate.type)) continue;
+      if (floorId && candidate.floorId && candidate.floorId !== floorId) continue;
+      if (occupiedHangerIds.has(candidate.id)) continue;
+      const dist = Math.hypot((candidate.x || 0) - hangerPose.x, (candidate.z || 0) - hangerPose.z);
+      if (dist <= minHangerDist) {
+        minHangerDist = dist;
+        reusableHanger = candidate;
+      }
+    }
+
+    if (reusableHanger) {
+      this.opts.testMap.executeCommand('updateItem', {
+        itemId: reusableHanger.id,
+        patch: {
+          hangingRodId: rodItem.id,
+          elevation: hangerPose.elevation,
+          rotation: hangerPose.rotation
+        },
+        rebuild: false
+      });
+      this.opts.testMap.executeCommand('updateItem', {
+        itemId: clothingItemId,
+        patch: {
+          x: Number((reusableHanger.x ?? hangerPose.x).toFixed(3)),
+          z: Number((reusableHanger.z ?? hangerPose.z).toFixed(3)),
+          rotation: hangerPose.rotation,
+          attachedHangerId: reusableHanger.id,
+          hangingRodId: rodItem.id
+        },
+        rebuild: false
+      });
+      this.opts.testMap.syncEntityPreview('item', reusableHanger.id);
+      this.opts.testMap.syncEntityPreview('item', clothingItemId);
+      return reusableHanger;
+    }
+
+    // 3. 自动生成一个新的衣架挂在晾衣杆上，并绑定到当前衣服
+    const hangerDef = this.opts.testMap.getFurnitureDefinition('clothes_hanger');
+    if (!hangerDef) return null;
+    const isMeterDef = hangerDef.unit === 'm';
+    const newHanger = this.opts.testMap.executeCommand('addItem', {
+      type: 'clothes_hanger',
+      width: isMeterDef ? hangerDef.defaultSize.width : hangerDef.defaultSize.width / INCHES_PER_UNIT,
+      depth: isMeterDef ? hangerDef.defaultSize.depth : hangerDef.defaultSize.depth / INCHES_PER_UNIT,
+      height: isMeterDef ? hangerDef.defaultSize.height : hangerDef.defaultSize.height / INCHES_PER_UNIT,
+      x: hangerPose.x,
+      z: hangerPose.z,
+      elevation: hangerPose.elevation,
+      rotation: hangerPose.rotation,
+      hangingRodId: rodItem.id,
+      roomId: room ? room.id : null,
+      floorId
+    });
+    if (newHanger) {
+      this.opts.testMap.executeCommand('updateItem', {
+        itemId: clothingItemId,
+        patch: {
+          attachedHangerId: newHanger.id,
+          hangingRodId: rodItem.id
+        },
+        rebuild: false
+      });
+      this.opts.refreshShadows?.();
+    }
+    return newHanger;
+  }
+
   updateChildrenOnBookshelf(bookshelf, beforeState) {
     const supportedTypes = ['bookshelf', 'shoerack', 'corner_shelf', 'display_cabinet', 'grid_cabinet'];
     const definition = this.opts.testMap.getFurnitureDefinition(bookshelf.type);
@@ -981,7 +1147,9 @@ export class EntityManager {
     
     const isMannequin = definition.type.includes('clothing_mannequin');
     const isTable = isTabletopSurfaceDefinition(definition);
-    if (!supportedTypes.includes(definition.type) && !isMannequin && !isTable) return;
+    const isHangingRod = isHangingRodDefinition(definition);
+    const isHanger = isHangerType(definition.type);
+    if (!supportedTypes.includes(definition.type) && !isMannequin && !isTable && !isHangingRod && !isHanger) return;
     
     const dx = bookshelf.x - beforeState.x;
     const dz = bookshelf.z - beforeState.z;
@@ -998,7 +1166,15 @@ export class EntityManager {
     const dw = currentSize.width - beforeSize.width;
     const dd = currentSize.depth - beforeSize.depth;
 
-    const deEffective = isTable ? deTop : (Math.abs(de) > 0.0001 ? de : deTop);
+    let deEffective = isTable ? deTop : (Math.abs(de) > 0.0001 ? de : deTop);
+    if (isHangingRod) {
+      const getDef = (t) => this.opts.testMap.getFurnitureDefinition(t);
+      const oldRails = getHangingRodRails(beforeState, getDef);
+      const newRails = getHangingRodRails(bookshelf, getDef);
+      if (oldRails.length > 0 && newRails.length > 0) {
+        deEffective = newRails[0].worldY - oldRails[0].worldY;
+      }
+    }
 
     if (Math.abs(dx) < 0.0001 && Math.abs(dz) < 0.0001 && Math.abs(dr) < 0.0001 && Math.abs(deEffective) < 0.0001 && Math.abs(dw) < 0.0001 && Math.abs(dd) < 0.0001) return;
     
@@ -1020,7 +1196,17 @@ export class EntityManager {
     if (isDraggingThis && initialChildrenIds) {
       itemsOnShelf = this.opts.testMap.getEntities('item').filter(item => initialChildrenIds.includes(item.id));
     } else {
-      if (isMannequin) {
+      if (isHangingRod) {
+        itemsOnShelf = getItemsOnHangingRod(
+          beforeState,
+          this.opts.testMap.getEntities('item'),
+          (type) => this.opts.testMap.getFurnitureDefinition(type)
+        );
+      } else if (isHanger) {
+        itemsOnShelf = this.opts.testMap.getEntities('item').filter(
+          (candidate) => candidate.id !== bookshelf.id && candidate.attachedHangerId === bookshelf.id
+        );
+      } else if (isMannequin) {
         itemsOnShelf = this.opts.testMap.getEntities('item').filter(item => {
           if (item.id === bookshelf.id) return false;
           if (!item.type.startsWith('clothing_') || item.type.includes('mannequin')) return false;
@@ -1076,8 +1262,8 @@ export class EntityManager {
       const cdx = childItem.x - cx;
       const cdz = childItem.z - cz;
       
-      const cos = Math.cos(-oRot);
-      const sin = Math.sin(-oRot);
+      const cos = isHangingRod ? Math.cos(oRot) : Math.cos(-oRot);
+      const sin = isHangingRod ? Math.sin(oRot) : Math.sin(-oRot);
       const lx = cdx * cos - cdz * sin;
       const lz = cdx * sin + cdz * cos;
       
@@ -1125,7 +1311,7 @@ export class EntityManager {
     const resolvedExtraProps = { ...extraProps };
     if (definition.placeType === 'wall' && resolvedExtraProps.elevation === undefined) {
       const wallHeight = Number(this.opts.testMap.getProjectMetadata().wallHeight || 2.8);
-      resolvedExtraProps.elevation = defaultWallElevation(height, wallHeight);
+      resolvedExtraProps.elevation = defaultWallElevation(height, wallHeight, definition.defaultElevation ?? 0.85);
     }
     const item = this.opts.testMap.executeCommand('addItem', {
       type,

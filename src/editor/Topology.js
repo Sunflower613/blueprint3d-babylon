@@ -198,7 +198,7 @@ export function isBigBedroomItem(type) {
  */
 export function isBigKitchenBathItem(type) {
   return type === 'fridge' || type === 'toilet' || type === 'bathtub' || 
-         type === 'washing_machine' || type === 'stove' || type === 'shower_cabin' || 
+         type === 'washing_machine' || type === 'top_load_washing_machine' || type === 'stove' || type === 'shower_cabin' || 
          type === 'dishwasher' || type === 'water_dispenser' || type === 'range_hood' ||
          type === 'sink_kitchen' || type === 'sink_cabinet' || type === 'sink_bathroom';
 }
@@ -219,7 +219,7 @@ export function canPlaceOnTable(item, definition) {
   const category = definition.category || '';
   
   // 1. 桌子、柜架大类本身不能摆放在别的桌上
-  if (isTabletopSurfaceDefinition(definition) || category === 'storage') {
+  if (isTabletopSurfaceDefinition(definition) || category === 'storage' || isHangingRodDefinition(definition)) {
     return false;
   }
   
@@ -1240,3 +1240,261 @@ export function getItemsOnTable(table, items, getFurnitureDefinition) {
   return result;
 }
 
+
+/**
+ * 判断家具定义是否具备可挂载衣服与衣架的横杆能力（如晾衣杆、X形晾衣架）
+ * @param {Object} definition 家具定义
+ * @returns {boolean}
+ */
+export function isHangingRodDefinition(definition) {
+  return !!definition && typeof definition.getHangingRods === 'function';
+}
+
+/**
+ * 判断家具类型是否为衣架
+ * @param {string} type
+ * @returns {boolean}
+ */
+export function isHangerType(type) {
+  return type === 'clothes_hanger';
+}
+
+/**
+ * 判断家具类型是否为可挂在晾衣杆上的衣物（上衣、连衣裙、裤子、短裙；排除模特、帽子、鞋子、衣架与晾衣架）
+ * @param {string} type
+ * @returns {boolean}
+ */
+export function isHangableClothingType(type) {
+  if (!type || typeof type !== 'string') return false;
+  if (!type.startsWith('clothing_')) return false;
+  if (type.includes('mannequin')) return false;
+  const nonHangableKeywords = [
+    'cap', 'beanie', 'fedora', 'hat', 'beret',
+    'shoes', 'sneakers', 'boots', 'heels', 'sandals', 'slippers', 'loafers'
+  ];
+  return !nonHangableKeywords.some((keyword) => type.includes(keyword));
+}
+
+/**
+ * 判断家具类型是否可以自动吸附到晾衣杆（衣架或可挂衣物）
+ * @param {string} type
+ * @returns {boolean}
+ */
+export function canSnapToHangingRod(type) {
+  return isHangerType(type) || isHangableClothingType(type);
+}
+
+/**
+ * 获取挂衣杆/晾衣架所有可挂横杆的参数列表（含世界高度 worldY）
+ * @param {Object} rodItem 晾衣杆/晾衣架实例
+ * @param {Function} getFurnitureDefinition 获取家具定义的函数
+ * @returns {Array<{y: number, z: number, halfLength: number, radius: number, worldY: number}>}
+ */
+export function getHangingRodRails(rodItem, getFurnitureDefinition) {
+  if (!rodItem || !getFurnitureDefinition) return [];
+  const rodDef = getFurnitureDefinition(rodItem.type);
+  if (!isHangingRodDefinition(rodDef)) return [];
+  const size = getItemSizeInMetres(rodItem, rodDef);
+  const rawRails = rodDef.getHangingRods(size) || [];
+  const baseElevation = Number(rodItem.elevation || 0);
+  return rawRails.map((rail) => ({
+    y: Number(rail.y || 0),
+    z: Number(rail.z || 0),
+    halfLength: Math.max(0.05, Number(rail.halfLength || 0)),
+    radius: Number(rail.radius || 0.014),
+    worldY: baseElevation + Number(rail.y || 0)
+  }));
+}
+
+/**
+ * 世界坐标转局部坐标（严格匹配 Babylon.js 左手坐标系 Y 轴旋转）
+ */
+function worldToLocalXZ(wx, wz, cx, cz, angle) {
+  const dx = wx - cx;
+  const dz = wz - cz;
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  return {
+    localX: dx * cosA - dz * sinA,
+    localZ: dx * sinA + dz * cosA
+  };
+}
+
+/**
+ * 局部坐标转世界坐标（严格匹配 Babylon.js 左手坐标系 Y 轴旋转）
+ */
+function localToWorldXZ(lx, lz, cx, cz, angle) {
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  return {
+    x: cx + lx * cosA + lz * sinA,
+    z: cz - lx * sinA + lz * cosA
+  };
+}
+
+/**
+ * 寻找与目标衣物或衣架在水平投影上靠近的晾衣杆 / X形晾衣架
+ * @param {Object} item 待吸附衣物或衣架
+ * @param {Array<Object>} items 全局家具列表
+ * @param {string} currentFloorId 当前楼层ID
+ * @param {Function} getFurnitureDefinition 获取家具定义函数
+ * @returns {Object|null}
+ */
+export function findHangingRodNearby(item, items, currentFloorId, getFurnitureDefinition) {
+  if (!item || !canSnapToHangingRod(item.type)) return null;
+  const allItems = items || [];
+  const itemFloorId = item.floorId || currentFloorId;
+  const snapMargin = 0.32;
+
+  let nearestRod = null;
+  let minDistance = Infinity;
+
+  for (const other of allItems) {
+    if (!other || other.id === item.id) continue;
+    if (other.floorId && itemFloorId && other.floorId !== itemFloorId) continue;
+
+    const otherDef = getFurnitureDefinition(other.type);
+    if (!isHangingRodDefinition(otherDef)) continue;
+
+    const rails = getHangingRodRails(other, getFurnitureDefinition);
+    if (rails.length === 0) continue;
+
+    const angle = Number(other.rotation || 0);
+    const { localX, localZ } = worldToLocalXZ(item.x, item.z, other.x, other.z, angle);
+
+    for (const rail of rails) {
+      if (Math.abs(localX) <= rail.halfLength + snapMargin && Math.abs(localZ - rail.z) <= snapMargin) {
+        const clampedX = Math.max(-rail.halfLength, Math.min(rail.halfLength, localX));
+        const dist = Math.hypot(localX - clampedX, localZ - rail.z);
+        if (dist < minDistance) {
+          minDistance = dist;
+          nearestRod = other;
+        }
+      }
+    }
+  }
+
+  return nearestRod;
+}
+
+/**
+ * 计算衣架或衣物吸附到晾衣杆后的精确姿态，并返回对应衣架的悬挂姿态
+ * @param {Object} item 待吸附的衣架或衣物
+ * @param {Object} rodItem 目标晾衣杆 / X形晾衣架
+ * @param {Function} getFurnitureDefinition 获取家具定义函数
+ * @returns {Object|null}
+ */
+export function snapToHangingRod(item, rodItem, getFurnitureDefinition) {
+  if (!item || !rodItem || !canSnapToHangingRod(item.type)) return null;
+  const rails = getHangingRodRails(rodItem, getFurnitureDefinition);
+  if (rails.length === 0) return null;
+
+  const angle = Number(rodItem.rotation || 0);
+  const { localX, localZ } = worldToLocalXZ(item.x, item.z, rodItem.x, rodItem.z, angle);
+
+  let bestRail = rails[0];
+  let bestRailIndex = 0;
+  let minRailDist = Infinity;
+  rails.forEach((rail, index) => {
+    const distZ = Math.abs(localZ - rail.z);
+    if (distZ < minRailDist) {
+      minRailDist = distZ;
+      bestRail = rail;
+      bestRailIndex = index;
+    }
+  });
+
+  const clampedLocalX = Math.max(-bestRail.halfLength, Math.min(bestRail.halfLength, localX));
+  const clampedLocalZ = bestRail.z;
+  const worldPos = localToWorldXZ(clampedLocalX, clampedLocalZ, rodItem.x, rodItem.z, angle);
+
+  // 衣架与衣物旋转 +90°，垂直悬挂在沿局部 X 轴延伸的横杆上，挂钩正好扣住横杆
+  const hangRotation = angle + Math.PI / 2;
+  const hangerDef = getFurnitureDefinition('clothes_hanger');
+  const hangerSize = getItemSizeInMetres(
+    isHangerType(item.type) ? item : { type: 'clothes_hanger', scale: 1 },
+    hangerDef
+  );
+  const hookContactRatio = hangerDef?.hookContactRatio ?? 0.88;
+  const garmentAttachRatio = hangerDef?.garmentAttachRatio ?? 0.44;
+
+  const rodTopY = bestRail.worldY + bestRail.radius;
+  const hangerElevation = Math.max(0, rodTopY - hangerSize.height * hookContactRatio);
+
+  const hangerPose = {
+    x: Number(worldPos.x.toFixed(3)),
+    z: Number(worldPos.z.toFixed(3)),
+    elevation: Number(hangerElevation.toFixed(3)),
+    rotation: Number(hangRotation.toFixed(4))
+  };
+
+  if (isHangerType(item.type)) {
+    return {
+      ...hangerPose,
+      rodId: rodItem.id,
+      railIndex: bestRailIndex,
+      hangerPose
+    };
+  }
+
+  // 可挂衣物：衣领/腰头贴合在衣架肩部横杆处
+  const clothDef = getFurnitureDefinition(item.type);
+  const clothSize = getItemSizeInMetres(item, clothDef);
+  const attachY = hangerElevation + hangerSize.height * garmentAttachRatio;
+  const clothElevation = Math.max(0, attachY - clothSize.height * 0.96);
+
+  return {
+    x: hangerPose.x,
+    z: hangerPose.z,
+    elevation: Number(clothElevation.toFixed(3)),
+    rotation: hangerPose.rotation,
+    rodId: rodItem.id,
+    railIndex: bestRailIndex,
+    hangerPose
+  };
+}
+
+/**
+ * 找出目前悬挂在指定晾衣杆 / X形晾衣架上的所有衣架和衣物，用于移动/旋转/升降随动
+ * @param {Object} rodItem 晾衣杆实例
+ * @param {Array<Object>} items 全局家具列表
+ * @param {Function} getFurnitureDefinition 获取家具定义函数
+ * @returns {Array<Object>}
+ */
+export function getItemsOnHangingRod(rodItem, items, getFurnitureDefinition) {
+  if (!rodItem || !getFurnitureDefinition) return [];
+  const rails = getHangingRodRails(rodItem, getFurnitureDefinition);
+  if (rails.length === 0) return [];
+
+  const allItems = items || [];
+  const angle = Number(rodItem.rotation || 0);
+  const rodBottom = Number(rodItem.elevation || 0);
+  const rodDef = getFurnitureDefinition(rodItem.type);
+  const rodSize = getItemSizeInMetres(rodItem, rodDef);
+  const rodTop = rodBottom + rodSize.height;
+  const result = [];
+
+  for (const item of allItems) {
+    if (!item || item.id === rodItem.id) continue;
+    if (rodItem.floorId && item.floorId && item.floorId !== rodItem.floorId) continue;
+    if (!canSnapToHangingRod(item.type)) continue;
+
+    if (item.hangingRodId === rodItem.id) {
+      result.push(item);
+      continue;
+    }
+
+    const itemElev = Number(item.elevation || 0);
+    if (itemElev < rodBottom - 0.05 || itemElev > rodTop + 0.2) continue;
+
+    const { localX, localZ } = worldToLocalXZ(item.x, item.z, rodItem.x, rodItem.z, angle);
+    const onAnyRail = rails.some(
+      (rail) => Math.abs(localX) <= rail.halfLength + 0.06 && Math.abs(localZ - rail.z) <= 0.12
+    );
+    if (onAnyRail) {
+      result.push(item);
+    }
+  }
+
+  return result;
+}

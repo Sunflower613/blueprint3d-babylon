@@ -156,6 +156,7 @@ export function isItemSnappedToBookshelfOrMannequin(item, items, getFurnitureDef
     
     let isBookshelf = false;
     let isMannequin = false;
+    let isHangingRod = false;
     let otherWidth = Number(other.width || 0);
     let otherDepth = Number(other.depth || 0);
     let otherHeight = Number(other.height || 0);
@@ -166,6 +167,7 @@ export function isItemSnappedToBookshelfOrMannequin(item, items, getFurnitureDef
         const type = otherDef.type || '';
         isBookshelf = ['bookshelf', 'shoerack', 'corner_shelf', 'display_cabinet', 'grid_cabinet'].includes(type);
         isMannequin = type.includes('mannequin') || type.includes('clothing_mannequin');
+        isHangingRod = typeof otherDef.getHangingRods === 'function' || type === 'drying_rod' || type === 'x_drying_rack';
         
         if (!other.width && otherDef.defaultSize?.width) otherWidth = otherDef.unit === 'm' ? otherDef.defaultSize.width : otherDef.defaultSize.width / INCHES_PER_UNIT;
         if (!other.depth && otherDef.defaultSize?.depth) otherDepth = otherDef.unit === 'm' ? otherDef.defaultSize.depth : otherDef.defaultSize.depth / INCHES_PER_UNIT;
@@ -174,27 +176,48 @@ export function isItemSnappedToBookshelfOrMannequin(item, items, getFurnitureDef
     }
     
     // 备用简易名称/类型关键字匹配（用于 CAD 导出或无定义环境）
-    if (!isBookshelf && !isMannequin) {
+    if (!isBookshelf && !isMannequin && !isHangingRod) {
       const typeLower = (other.type || '').toLowerCase();
       const nameLower = (other.name || '').toLowerCase();
       
       isBookshelf = ['bookshelf', 'shoerack', 'corner_shelf', 'display_cabinet', 'grid_cabinet'].some(t => typeLower.includes(t)) ||
                     ['书架', '鞋架', '展示柜', '收纳柜', '置物架', '储物架', '格柜'].some(k => nameLower.includes(k));
       isMannequin = typeLower.includes('mannequin') || ['模特', '人台'].some(k => nameLower.includes(k));
+      isHangingRod = typeLower === 'drying_rod' || typeLower === 'x_drying_rack' || ['晾衣杆', '晾衣架'].some(k => nameLower.includes(k));
       
       if (otherWidth <= 0) otherWidth = 1.0;
       if (otherDepth <= 0) otherDepth = 0.4;
       if (otherHeight <= 0) otherHeight = 1.8;
     }
     
-    if (!isBookshelf && !isMannequin) continue;
+    if (!isBookshelf && !isMannequin && !isHangingRod) continue;
     
     const scale = Number(other.scale || 1);
     const itemElev = Number(item.elevation || 0);
     const otherElev = Number(other.elevation || 0);
     const otherH = otherHeight * scale;
     
-    if (isBookshelf) {
+    if (isHangingRod) {
+      const itemType = (item.type || '').toLowerCase();
+      const isHangerOrCloth = itemType === 'clothes_hanger' || (itemType.startsWith('clothing_') && !itemType.includes('mannequin'));
+      if (!isHangerOrCloth) continue;
+      if (item.hangingRodId && item.hangingRodId === other.id) {
+        return true;
+      }
+      if (itemElev < otherElev - 0.05 || itemElev > otherElev + otherH + 0.2) continue;
+      const dx = item.x - other.x;
+      const dz = item.z - other.z;
+      const angle = other.rotation || 0;
+      const cosA = Math.cos(angle);
+      const sinA = Math.sin(angle);
+      const localX = dx * cosA - dz * sinA;
+      const localZ = dx * sinA + dz * cosA;
+      const halfW = (otherWidth * scale) / 2;
+      const halfD = (otherDepth * scale) / 2;
+      if (Math.abs(localX) <= halfW + 0.05 && Math.abs(localZ) <= halfD + 0.1) {
+        return true;
+      }
+    } else if (isBookshelf) {
       // 1. 书架高程判定：物品处于书架高度区间内
       if (itemElev < otherElev + 0.05 || itemElev > otherElev + otherH + (5.0 / INCHES_PER_UNIT)) {
         continue;

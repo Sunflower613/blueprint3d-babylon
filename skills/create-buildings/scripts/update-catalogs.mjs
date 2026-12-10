@@ -249,13 +249,12 @@ function generateFurnitureCatalog() {
     tables: '桌几类',
     storage: '收纳与柜体',
     bedroom: '卧房套件',
-    makeup: '梳妆与化妆组',
+    appliances: '家用电器',
     kitchen: '集成厨房',
     bathroom: '卫浴设施',
-    structures: '结构屏风',
-    curtains: '窗帘遮光',
-    rugs: '地毯与地垫',
+    textiles: '布艺与窗帘地毯',
     decor: '饰品、墙饰与画作',
+    food: '食物与饮品',
     plants: '室内绿植',
     flora: '室外植物与花卉',
     landscape: '庭院景观与假山水池',
@@ -274,7 +273,7 @@ function generateFurnitureCatalog() {
 
   let content = `# Blueprint3D 官方内置全量家具组件索引库 (Full Furniture Catalog)
 
-本文档由 \`node skills/create-buildings/scripts/update-catalogs.mjs\` 自动构建生成。包含当前代码库注册的 **100% 全量 (${FURNITURE_LIST.length} 件) 家具组件词典**。
+本文档由 \`node skills/create-buildings/scripts/update-catalogs.mjs\` 自动构建生成。包含当前代码库注册的 **100% 全量 (${FURNITURE_LIST.length} 件) 家具组件词典**（支持多分类检索）。
 
 ---
 `;
@@ -283,15 +282,19 @@ function generateFurnitureCatalog() {
   for (const [catId, list] of Object.entries(categorized)) {
     const title = categoryNames[catId] || catId;
     content += `\n## ${sectionIdx}. ${title} (\`${catId}\` - 共 ${list.length} 件)\n\n`;
-    content += `| \`type\` 标识 | 中文名称 | 默认尺寸 ($W \\times D \\times H$, 单位: 米) |\n`;
-    content += `| :--- | :--- | :--- |\n`;
+    content += `| \`type\` 标识 | 中文名称 | 所属分类 | 默认尺寸 ($W \\times D \\times H$, 单位: 米) |\n`;
+    content += `| :--- | :--- | :--- | :--- |\n`;
 
     list.forEach((item) => {
-      const w = item.width ? Number(item.width).toFixed(2) : '-';
-      const d = item.depth ? Number(item.depth).toFixed(2) : '-';
-      const h = item.height ? Number(item.height).toFixed(2) : '-';
+      const sz = item.defaultSize || {};
+      const div = item.unit === 'm' ? 1 : 39.37;
+      const w = sz.width ? (Number(sz.width) / div).toFixed(2) : '-';
+      const d = sz.depth ? (Number(sz.depth) / div).toFixed(2) : '-';
+      const h = sz.height ? (Number(sz.height) / div).toFixed(2) : '-';
       const dimStr = (w !== '-' && d !== '-' && h !== '-') ? `$${w} \\times ${d} \\times ${h}$` : '自动/自适应';
-      content += `| \`${item.type}\` | ${item.name || item.type} | ${dimStr} |\n`;
+      const cats = Array.isArray(item.categories) && item.categories.length > 0 ? item.categories : [item.category || catId];
+      const catStr = cats.map((c) => `\`${c}\``).join(', ');
+      content += `| \`${item.type}\` | ${item.name || item.type} | ${catStr} | ${dimStr} |\n`;
     });
 
     sectionIdx += 1;

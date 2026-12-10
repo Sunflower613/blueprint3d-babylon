@@ -1,4 +1,4 @@
-import { boxComponent, cylinderComponent, sphereComponent, getComponentMaterial, markComponent } from './_helpers.js';
+import { boxComponent, cylinderComponent, sphereComponent, latheComponent, getComponentMaterial, markComponent } from './_helpers.js';
 import { MeshBuilder, TransformNode } from '../core/babylon.js';
 
 const BABYLON = { MeshBuilder, TransformNode };
@@ -1728,6 +1728,401 @@ export const japaneseShojiScreenFurniture = {
   }
 };
 
+// ==================== 新增装饰品 (6件) ====================
+
+/**
+ * 方形装饰框（中空立体壁挂框）
+ */
+export const decorFrameSquareFurniture = {
+  type: 'decor_frame_square',
+  name: '方形装饰框',
+  unit: 'm',
+  placeType: 'wall',
+  defaultElevation: 1.35,
+  defaultSize: { width: 0.6, depth: 0.03, height: 0.8 },
+  components: [
+    { id: 'frame', label: '外框线条', defaultColor: '#ece5d8' },
+    { id: 'inner_trim', label: '内嵌细边', defaultColor: '#c8a97e' }
+  ],
+  build(registry, item, node, size) {
+    const w = size.width;
+    const h = size.height;
+    const d = size.depth;
+    const borderW = Math.min(0.04, Math.min(w, h) * 0.12);
+    const innerW = Math.max(0.008, borderW * 0.35);
+    const innerD = d * 0.65;
+    const cy = h / 2;
+
+    // 外框四边
+    boxComponent(registry, item, decorFrameSquareFurniture, 'frame', {
+      width: borderW, height: h, depth: d
+    }, { position: { x: -w / 2 + borderW / 2, y: cy, z: 0 } }, { parent: node });
+
+    boxComponent(registry, item, decorFrameSquareFurniture, 'frame', {
+      width: borderW, height: h, depth: d
+    }, { position: { x: w / 2 - borderW / 2, y: cy, z: 0 } }, { parent: node });
+
+    boxComponent(registry, item, decorFrameSquareFurniture, 'frame', {
+      width: Math.max(0.01, w - borderW * 2), height: borderW, depth: d
+    }, { position: { x: 0, y: h - borderW / 2, z: 0 } }, { parent: node });
+
+    boxComponent(registry, item, decorFrameSquareFurniture, 'frame', {
+      width: Math.max(0.01, w - borderW * 2), height: borderW, depth: d
+    }, { position: { x: 0, y: borderW / 2, z: 0 } }, { parent: node });
+
+    // 内圈立体细饰边（略凹进，增强层次感）
+    const inW = Math.max(0.02, w - borderW * 2);
+    const inH = Math.max(0.02, h - borderW * 2);
+    const trimZ = -d * 0.08;
+
+    boxComponent(registry, item, decorFrameSquareFurniture, 'inner_trim', {
+      width: innerW, height: inH, depth: innerD
+    }, { position: { x: -inW / 2 + innerW / 2, y: cy, z: trimZ } }, { parent: node });
+
+    boxComponent(registry, item, decorFrameSquareFurniture, 'inner_trim', {
+      width: innerW, height: inH, depth: innerD
+    }, { position: { x: inW / 2 - innerW / 2, y: cy, z: trimZ } }, { parent: node });
+
+    boxComponent(registry, item, decorFrameSquareFurniture, 'inner_trim', {
+      width: Math.max(0.01, inW - innerW * 2), height: innerW, depth: innerD
+    }, { position: { x: 0, y: cy + inH / 2 - innerW / 2, z: trimZ } }, { parent: node });
+
+    boxComponent(registry, item, decorFrameSquareFurniture, 'inner_trim', {
+      width: Math.max(0.01, inW - innerW * 2), height: innerW, depth: innerD
+    }, { position: { x: 0, y: cy - inH / 2 + innerW / 2, z: trimZ } }, { parent: node });
+  }
+};
+
+/**
+ * 圆形装饰框（中空立体壁挂圆环）
+ */
+export const decorFrameRoundFurniture = {
+  type: 'decor_frame_round',
+  name: '圆形装饰框',
+  unit: 'm',
+  placeType: 'wall',
+  defaultElevation: 1.35,
+  defaultSize: { width: 0.6, depth: 0.03, height: 0.6 },
+  components: [
+    { id: 'frame', label: '外圆框', defaultColor: '#ece5d8' },
+    { id: 'inner_trim', label: '内圈细边', defaultColor: '#c8a97e' }
+  ],
+  build(registry, item, node, size) {
+    const outerR = Math.min(size.width, size.height) / 2;
+    const d = size.depth;
+    const ringW = Math.min(0.042, outerR * 0.2);
+    const innerR = Math.max(0.02, outerR - ringW);
+    const halfD = d / 2;
+    const cy = size.height / 2;
+
+    // 1. 外圆框中空环体（Lathe 绕 Y 轴生成后沿 X 轴旋转 90° 竖立贴墙）
+    const outerProfile = [
+      { x: innerR, y: -halfD },
+      { x: outerR, y: -halfD },
+      { x: outerR, y: halfD * 0.78 },
+      { x: outerR - ringW * 0.18, y: halfD },
+      { x: innerR + ringW * 0.12, y: halfD },
+      { x: innerR, y: halfD * 0.78 },
+      { x: innerR, y: -halfD }
+    ];
+    latheComponent(registry, item, decorFrameRoundFurniture, 'frame', {
+      shape: outerProfile,
+      tessellation: 40
+    }, {
+      position: { x: 0, y: cy, z: 0 },
+      rotation: { x: Math.PI / 2, y: 0, z: 0 }
+    }, { parent: node });
+
+    // 2. 内圈细饰边环
+    const trimW = Math.max(0.008, ringW * 0.32);
+    const trimInnerR = Math.max(0.01, innerR - trimW);
+    const trimHalfD = d * 0.32;
+    const innerProfile = [
+      { x: trimInnerR, y: -trimHalfD },
+      { x: innerR, y: -trimHalfD },
+      { x: innerR, y: trimHalfD },
+      { x: trimInnerR, y: trimHalfD },
+      { x: trimInnerR, y: -trimHalfD }
+    ];
+    latheComponent(registry, item, decorFrameRoundFurniture, 'inner_trim', {
+      shape: innerProfile,
+      tessellation: 40
+    }, {
+      position: { x: 0, y: cy, z: -d * 0.08 },
+      rotation: { x: Math.PI / 2, y: 0, z: 0 }
+    }, { parent: node });
+  }
+};
+
+/**
+ * 快递箱 (Parcel Box)
+ */
+export const parcelBoxFurniture = {
+  type: 'parcel_box',
+  name: '快递箱',
+  unit: 'm',
+  defaultSize: { width: 0.38, depth: 0.3, height: 0.28 },
+  components: [
+    { id: 'box', label: '瓦楞纸箱', defaultColor: '#c49a6c' },
+    { id: 'tape', label: '封箱胶带', defaultColor: '#dfc69f' },
+    { id: 'label', label: '快递面单', defaultColor: '#f7f7f5' },
+    { id: 'barcode', label: '条码印刷', defaultColor: '#37474f' }
+  ],
+  build(registry, item, node, size) {
+    const w = size.width;
+    const d = size.depth;
+    const h = size.height;
+    const flapH = Math.min(0.006, h * 0.03);
+    const bodyH = h - flapH;
+
+    // 1. 纸箱主体
+    boxComponent(registry, item, parcelBoxFurniture, 'box', {
+      width: w, height: bodyH, depth: d
+    }, { position: { x: 0, y: bodyH / 2, z: 0 } }, { parent: node });
+
+    // 2. 顶部左右对折箱盖（中间留出细缝）
+    const seamGap = 0.004;
+    const flapD = (d - seamGap) / 2;
+    [-1, 1].forEach((zSide) => {
+      boxComponent(registry, item, parcelBoxFurniture, 'box', {
+        width: w * 0.996, height: flapH, depth: flapD
+      }, { position: { x: 0, y: bodyH + flapH / 2, z: zSide * (seamGap / 2 + flapD / 2) } }, { parent: node });
+    });
+
+    // 3. 顶部中缝封箱胶带 + 左右下折延展胶带
+    const tapeW = Math.min(0.055, d * 0.22);
+    const tapeT = 0.002;
+    boxComponent(registry, item, parcelBoxFurniture, 'tape', {
+      width: w + 0.004, height: tapeT, depth: tapeW
+    }, { position: { x: 0, y: h + tapeT / 2, z: 0 } }, { parent: node });
+
+    const sideTapeH = Math.min(0.065, h * 0.28);
+    [-1, 1].forEach((xSide) => {
+      boxComponent(registry, item, parcelBoxFurniture, 'tape', {
+        width: tapeT, height: sideTapeH, depth: tapeW
+      }, { position: { x: xSide * (w / 2 + tapeT / 2), y: h - sideTapeH / 2, z: 0 } }, { parent: node });
+    });
+
+    // 4. 顶部贴附的白色快递面单 + 条形码纹路
+    const labelW = Math.min(0.11, w * 0.34);
+    const labelD = Math.min(0.085, d * 0.32);
+    const labelX = w * 0.22;
+    const labelZ = d * 0.24;
+    boxComponent(registry, item, parcelBoxFurniture, 'label', {
+      width: labelW, height: 0.002, depth: labelD
+    }, { position: { x: labelX, y: h + 0.0015, z: labelZ } }, { parent: node });
+
+    [-0.26, -0.05, 0.16].forEach((ratio, idx) => {
+      boxComponent(registry, item, parcelBoxFurniture, 'barcode', {
+        width: labelW * (idx === 0 ? 0.72 : 0.56),
+        height: 0.001,
+        depth: Math.max(0.004, labelD * 0.11)
+      }, { position: { x: labelX - labelW * 0.06, y: h + 0.0028, z: labelZ + labelD * ratio } }, { parent: node });
+    });
+  }
+};
+
+/**
+ * 垃圾桶（敞口中空圆桶）
+ */
+export const trashBinFurniture = {
+  type: 'trash_bin',
+  name: '垃圾桶',
+  unit: 'm',
+  defaultSize: { width: 0.26, depth: 0.26, height: 0.34 },
+  components: [
+    { id: 'body', label: '桶身', defaultColor: '#eceff1' },
+    { id: 'rim', label: '压圈与底座', defaultColor: '#455a64' }
+  ],
+  build(registry, item, node, size) {
+    const topR = Math.min(size.width, size.depth) / 2;
+    const bottomR = topR * 0.76;
+    const h = size.height;
+    const wallT = Math.max(0.008, topR * 0.09);
+    const baseT = Math.max(0.012, h * 0.04);
+
+    // 1. 真实中空圆台形桶身（Lathe 旋转体，内凹可见）
+    const profile = [
+      { x: 0, y: 0 },
+      { x: bottomR, y: 0 },
+      { x: topR, y: h - 0.012 },
+      { x: topR - wallT, y: h - 0.012 },
+      { x: Math.max(0.01, bottomR - wallT), y: baseT },
+      { x: 0, y: baseT }
+    ];
+    latheComponent(registry, item, trashBinFurniture, 'body', {
+      shape: profile,
+      tessellation: 28
+    }, { position: { x: 0, y: 0, z: 0 } }, { parent: node });
+
+    // 2. 顶部中空垃圾袋压圈
+    const rimH = Math.min(0.024, h * 0.08);
+    const rimProfile = [
+      { x: topR - wallT * 1.15, y: h - rimH },
+      { x: topR + 0.004, y: h - rimH },
+      { x: topR + 0.004, y: h },
+      { x: topR - wallT * 1.15, y: h },
+      { x: topR - wallT * 1.15, y: h - rimH }
+    ];
+    latheComponent(registry, item, trashBinFurniture, 'rim', {
+      shape: rimProfile,
+      tessellation: 28
+    }, { position: { x: 0, y: 0, z: 0 } }, { parent: node });
+
+    // 3. 底部防滑底环
+    cylinderComponent(registry, item, trashBinFurniture, 'rim', {
+      diameterTop: bottomR * 2.02,
+      diameterBottom: bottomR * 2.04,
+      height: 0.01,
+      tessellation: 24
+    }, { position: { x: 0, y: 0.005, z: 0 } }, { parent: node });
+  }
+};
+
+/**
+ * 翻盖垃圾桶（支持开盖/合盖交互）
+ */
+export const flipTrashBinFurniture = {
+  type: 'flip_trash_bin',
+  name: '翻盖垃圾桶',
+  unit: 'm',
+  lidControllable: true,
+  defaultSize: { width: 0.28, depth: 0.24, height: 0.42 },
+  components: [
+    { id: 'body', label: '桶身', defaultColor: '#f5f6f8' },
+    { id: 'lid', label: '翻盖', defaultColor: '#cfd8dc' },
+    { id: 'pedal', label: '脚踏与转轴', defaultColor: '#455a64' }
+  ],
+  build(registry, item, node, size) {
+    const w = size.width;
+    const d = size.depth;
+    const h = size.height;
+    const lidH = Math.min(0.032, h * 0.09);
+    const bodyH = h - lidH;
+    const wallT = Math.max(0.012, Math.min(w, d) * 0.08);
+    const bottomT = Math.max(0.018, bodyH * 0.06);
+    const wallH = bodyH - bottomT;
+
+    // 1. 中空桶身（底板 + 四周侧壁，开盖后可见内腔）
+    boxComponent(registry, item, flipTrashBinFurniture, 'body', {
+      width: w, height: bottomT, depth: d
+    }, { position: { x: 0, y: bottomT / 2, z: 0 } }, { parent: node });
+
+    boxComponent(registry, item, flipTrashBinFurniture, 'body', {
+      width: wallT, height: wallH, depth: d
+    }, { position: { x: -w / 2 + wallT / 2, y: bottomT + wallH / 2, z: 0 } }, { parent: node });
+
+    boxComponent(registry, item, flipTrashBinFurniture, 'body', {
+      width: wallT, height: wallH, depth: d
+    }, { position: { x: w / 2 - wallT / 2, y: bottomT + wallH / 2, z: 0 } }, { parent: node });
+
+    boxComponent(registry, item, flipTrashBinFurniture, 'body', {
+      width: Math.max(0.01, w - 2 * wallT), height: wallH, depth: wallT
+    }, { position: { x: 0, y: bottomT + wallH / 2, z: d / 2 - wallT / 2 } }, { parent: node });
+
+    boxComponent(registry, item, flipTrashBinFurniture, 'body', {
+      width: Math.max(0.01, w - 2 * wallT), height: wallH, depth: wallT
+    }, { position: { x: 0, y: bottomT + wallH / 2, z: -d / 2 + wallT / 2 } }, { parent: node });
+
+    // 2. 底部脚踏板与后端铰链座
+    boxComponent(registry, item, flipTrashBinFurniture, 'pedal', {
+      width: w * 0.34, height: 0.018, depth: 0.045
+    }, { position: { x: 0, y: 0.014, z: d / 2 + 0.018 } }, { parent: node });
+
+    boxComponent(registry, item, flipTrashBinFurniture, 'pedal', {
+      width: w * 0.42, height: 0.022, depth: 0.018
+    }, { position: { x: 0, y: bodyH, z: -d / 2 - 0.004 } }, { parent: node });
+
+    // 3. 顶部翻盖（依据 item.lidOpen 绕后沿铰链掀开或平合）
+    const lidPivot = new BABYLON.TransformNode(`${item.id}_lid_pivot`, registry.scene);
+    lidPivot.parent = node;
+    lidPivot.position.set(0, bodyH, -d / 2);
+    if (item.lidOpen === true) {
+      lidPivot.rotation.x = -Math.PI * 0.44;
+    }
+
+    boxComponent(registry, item, flipTrashBinFurniture, 'lid', {
+      width: w * 1.02, height: lidH * 0.72, depth: d * 1.02
+    }, { position: { x: 0, y: lidH * 0.36, z: d / 2 } }, { parent: lidPivot });
+
+    boxComponent(registry, item, flipTrashBinFurniture, 'lid', {
+      width: w * 0.9, height: lidH * 0.36, depth: d * 0.9
+    }, { position: { x: 0, y: lidH * 0.86, z: d / 2 } }, { parent: lidPivot });
+
+    // 盖面前端按压卡扣细节
+    boxComponent(registry, item, flipTrashBinFurniture, 'pedal', {
+      width: w * 0.24, height: 0.008, depth: 0.024
+    }, { position: { x: 0, y: lidH * 1.04, z: d * 0.88 } }, { parent: lidPivot });
+  }
+};
+
+/**
+ * 圆形小挂钩（壁挂式圆钮挂钩）
+ */
+export const roundWallHookFurniture = {
+  type: 'round_wall_hook',
+  name: '圆形小挂钩',
+  unit: 'm',
+  placeType: 'wall',
+  defaultElevation: 1.45,
+  defaultSize: { width: 0.08, depth: 0.06, height: 0.08 },
+  components: [
+    { id: 'knob', label: '圆形挂钮', defaultColor: '#d7b48a' },
+    { id: 'stem', label: '墙面底座与连杆', defaultColor: '#b0bec5' }
+  ],
+  build(registry, item, node, size) {
+    const knobD = Math.min(size.width, size.height);
+    const d = size.depth;
+    const cy = size.height / 2;
+    const baseT = Math.min(0.008, d * 0.16);
+    const knobT = Math.min(0.024, d * 0.42);
+    const stemL = Math.max(0.012, d - baseT - knobT * 0.7);
+
+    // 1. 贴墙底垫圈
+    cylinderComponent(registry, item, roundWallHookFurniture, 'stem', {
+      diameterTop: knobD * 0.48,
+      diameterBottom: knobD * 0.52,
+      height: baseT,
+      tessellation: 20
+    }, {
+      position: { x: 0, y: cy, z: -d / 2 + baseT / 2 },
+      rotation: { x: Math.PI / 2, y: 0, z: 0 }
+    }, { parent: node });
+
+    // 2. 中间圆柱挂杆颈
+    cylinderComponent(registry, item, roundWallHookFurniture, 'stem', {
+      diameterTop: knobD * 0.26,
+      diameterBottom: knobD * 0.28,
+      height: stemL,
+      tessellation: 18
+    }, {
+      position: { x: 0, y: cy, z: -d / 2 + baseT + stemL / 2 },
+      rotation: { x: Math.PI / 2, y: 0, z: 0 }
+    }, { parent: node });
+
+    // 3. 前方圆润大挂钮（圆柱主体 + 微微圆拱前端）
+    const knobZ = d / 2 - knobT / 2;
+    cylinderComponent(registry, item, roundWallHookFurniture, 'knob', {
+      diameterTop: knobD,
+      diameterBottom: knobD * 0.92,
+      height: knobT,
+      tessellation: 28
+    }, {
+      position: { x: 0, y: cy, z: knobZ },
+      rotation: { x: Math.PI / 2, y: 0, z: 0 }
+    }, { parent: node });
+
+    sphereComponent(registry, item, roundWallHookFurniture, 'knob', {
+      diameterX: knobD * 0.96,
+      diameterY: knobD * 0.96,
+      diameterZ: knobT * 0.55,
+      segments: 16
+    }, {
+      position: { x: 0, y: cy, z: knobZ + knobT * 0.36 }
+    }, { parent: node });
+  }
+};
+
 export const DECOR_FURNITURE_LIST = [
   paintingFurniture,
   triptychPaintingFurniture,
@@ -1748,6 +2143,12 @@ export const DECOR_FURNITURE_LIST = [
   modernSlatScreenFurniture,
   luxuryMetalGlassScreenFurniture,
   photoFrameFurniture,
+  decorFrameSquareFurniture,
+  decorFrameRoundFurniture,
+  parcelBoxFurniture,
+  trashBinFurniture,
+  flipTrashBinFurniture,
+  roundWallHookFurniture,
   vaseFurniture,
   miniCactusFurniture,
   booksStackFurniture,

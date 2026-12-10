@@ -259,6 +259,39 @@ function appendWallWithOpenings(mesh, floorplan, wall, extraSpans = []) {
   const wallBaseY = floorY + wallElevation;
   const rotation = Math.atan2(basis.uz, basis.ux);
   const spans = wallOpeningSpans(floorplan, wall, basis);
+  for (const opening of floorplan.openings || []) {
+    if (!opening || opening.wallId === wall.id) continue;
+    const opWall = (floorplan.walls || []).find((w) => w.id === opening.wallId);
+    const opBasis = wallBasis(opWall);
+    if (!opBasis) continue;
+    if (Math.abs(basis.ux * opBasis.ux + basis.uz * opBasis.uz) < 0.995) continue;
+    const opCenter = pointAlongWall(opBasis, Math.max(0, Math.min(opBasis.length, Number(opening.t ?? 0.5) * opBasis.length)));
+    const perpDist = Math.abs((opCenter.x - basis.x1) * basis.nx + (opCenter.z - basis.z1) * basis.nz);
+    if (perpDist > Math.max(0.08, thickness * 0.6)) continue;
+    const opWidth = Math.max(0.1, Number(opening.width || (opening.type === 'door' ? 0.9 : 1.25)));
+    const localCenter = (opCenter.x - basis.x1) * basis.ux + (opCenter.z - basis.z1) * basis.uz;
+    const start = Math.max(0, localCenter - opWidth / 2);
+    const end = Math.min(basis.length, localCenter + opWidth / 2);
+    if (end - start <= 0.005) continue;
+    const opFloorY = getFloorElevation(floorplan, entityFloorId(floorplan, opening));
+    const opBaseY = opFloorY + getOpeningElevationOffset(floorplan, opening);
+    const rawSill = opening.sillHeight ?? (opening.type === 'door' ? 0 : 1.05);
+    const opHeight = Math.max(0.1, Number(opening.height ?? (opening.type === 'door' ? 2.05 : 0.85)));
+    const relBottom = (opBaseY + Number(rawSill)) - wallBaseY;
+    const relTop = relBottom + opHeight;
+    if (relTop <= 0.005 || relBottom >= wallHeight - 0.005) continue;
+    spans.push({
+      start,
+      end,
+      opening: {
+        ...opening,
+        sillHeight: Math.max(0, relBottom),
+        height: Math.max(0.01, Math.min(wallHeight, relTop) - Math.max(0, relBottom)),
+        _crossWallRelative: true
+      }
+    });
+  }
+  spans.sort((a, b) => a.start - b.start);
 
   if (extraSpans && extraSpans.length > 0) {
     extraSpans.forEach(span => {
@@ -301,7 +334,7 @@ function appendWallWithOpenings(mesh, floorplan, wall, extraSpans = []) {
   for (const span of spans) {
     if (span.start > cursor) addSegment(cursor, span.start, 0, wallHeight);
     const opening = span.opening;
-    const openingRoomOffset = Math.max(0, getOpeningElevationOffset(floorplan, opening) - wallElevation);
+    const openingRoomOffset = opening._crossWallRelative ? 0 : Math.max(0, getOpeningElevationOffset(floorplan, opening) - wallElevation);
 
     // 对没有 sillHeight 属性的落地大窗默认使用 0 高程
     let sillHeight = opening.sillHeight;

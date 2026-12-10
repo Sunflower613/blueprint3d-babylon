@@ -366,7 +366,8 @@ export class FloorplanDocument {
     normalized.openings.forEach((opening) => {
       const wall = normalized.walls.find((candidate) => candidate.id === opening.wallId);
       opening.floorId = normalizeFloorId(opening.floorId || wall?.floorId || DEFAULT_FLOOR_ID, validFloorIds, fallbackFloorId);
-      opening.t = clamp(toFiniteNumber(opening.t ?? 0.5, 0.5), 0.08, 0.92);
+      const { minT, maxT } = this.getWallOpeningTBounds(wall, normalized.walls);
+      opening.t = clamp(toFiniteNumber(opening.t ?? 0.5, 0.5), minT, maxT);
       opening.width = toFinitePositive(opening.width, opening.type === 'door' ? 0.9 : 1.25, 0.1);
       opening.shape = normalizeOpeningShape(opening.shape);
       opening.panelHidden = !!opening.panelHidden;
@@ -1635,6 +1636,46 @@ export class FloorplanDocument {
     return before !== this.floorplan.fenceGates.length;
   }
 
+  getWallOpeningTBounds(wallOrId, wallList = null) {
+    const walls = wallList || this.floorplan?.walls || [];
+    const wall = typeof wallOrId === 'string' ? walls.find((w) => w.id === wallOrId) : wallOrId;
+    if (!wall || !wall.from || !wall.to) return { minT: 0.08, maxT: 0.92 };
+    const [x1, z1] = wall.from;
+    const [x2, z2] = wall.to;
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const length = Math.hypot(dx, dz);
+    if (length < 0.01) return { minT: 0.08, maxT: 0.92 };
+    const ux = dx / length;
+    const uz = dz / length;
+
+    let minT = 0.08;
+    let maxT = 0.92;
+    for (const other of walls) {
+      if (!other || other.id === wall.id || !other.from || !other.to) continue;
+      if ((other.floorId || DEFAULT_FLOOR_ID) !== (wall.floorId || DEFAULT_FLOOR_ID)) continue;
+      const odx = other.to[0] - other.from[0];
+      const odz = other.to[1] - other.from[1];
+      const olen = Math.hypot(odx, odz);
+      if (olen < 0.01) continue;
+      const oux = odx / olen;
+      const ouz = odz / olen;
+      // 仅对共线平行且贴合端点的墙体放宽该端点的 t 限制，允许门窗骑在交界处
+      if (Math.abs(ux * oux + uz * ouz) < 0.995) continue;
+      const perpDist = Math.abs((other.from[0] - x1) * (-uz) + (other.from[1] - z1) * ux);
+      if (perpDist > 0.08) continue;
+
+      const dFromStart = Math.hypot(other.from[0] - x1, other.from[1] - z1);
+      const dToStart = Math.hypot(other.to[0] - x1, other.to[1] - z1);
+      if (dFromStart < 0.1 || dToStart < 0.1) minT = 0;
+
+      const dFromEnd = Math.hypot(other.from[0] - x2, other.from[1] - z2);
+      const dToEnd = Math.hypot(other.to[0] - x2, other.to[1] - z2);
+      if (dFromEnd < 0.1 || dToEnd < 0.1) maxT = 1;
+    }
+    return { minT, maxT };
+  }
+
   addOpening(wallIdOrData, type = 'door', t = 0.5, shape = 'square') {
     let wallId = wallIdOrData;
     let openingData = {};
@@ -1647,13 +1688,14 @@ export class FloorplanDocument {
     }
     const wall = this.getWall(wallId);
     if (!wall) return null;
+    const { minT, maxT } = this.getWallOpeningTBounds(wall);
     const opening = {
       ...openingData,
       id: openingData.id || `${type}_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       type,
       shape: normalizeOpeningShape(shape),
       wallId,
-      t: clamp(t, 0.08, 0.92),
+      t: clamp(t, minT, maxT),
       width: openingData.width || (type === 'door' ? 0.9 : 1.25),
       floorId: wall.floorId || this.floorplan.currentFloorId,
       frameHidden: type === 'window' && !!openingData.frameHidden,
@@ -1688,7 +1730,8 @@ export class FloorplanDocument {
     opening.panelHidden = !!opening.panelHidden;
     opening.glassHidden = !!opening.glassHidden;
     opening.frameHidden = opening.type === 'window' && !!opening.frameHidden;
-    opening.t = clamp(opening.t ?? 0.5, 0.08, 0.92);
+    const { minT, maxT } = this.getWallOpeningTBounds(opening.wallId);
+    opening.t = clamp(opening.t ?? 0.5, minT, maxT);
     opening.width = Math.max(0.25, Number(opening.width || (opening.type === 'door' ? 0.9 : 1.25)));
     opening.height = Math.max(0.3, Number(opening.height || (opening.type === 'door' ? 2.05 : 0.85)));
     if (opening.horizontalBars !== undefined) {

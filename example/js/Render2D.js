@@ -72,7 +72,7 @@ export function getWallProjectionT(wall, world) {
   const dz = bz - az;
   const lengthSq = dx * dx + dz * dz;
   if (!lengthSq) return 0.5;
-  return Math.max(0.08, Math.min(0.92, ((world.x - ax) * dx + (world.z - az) * dz) / lengthSq));
+  return Math.max(0, Math.min(1, ((world.x - ax) * dx + (world.z - az) * dz) / lengthSq));
 }
 
 export function renderPlan() {

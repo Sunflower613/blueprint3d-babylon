@@ -237,7 +237,7 @@ export function updateBuildingPlacement(point, pickTarget = null) {
         let t = 0.5;
         if (len2 > 0) {
           t = ((point.x - x1) * dx + (point.z - z1) * dz) / len2;
-          t = Math.max(0.05, Math.min(0.95, t));
+          t = Math.max(0, Math.min(1, t));
         }
         map.updateEntityPreview('opening', id, { wallId: targetWall.id, t });
       }

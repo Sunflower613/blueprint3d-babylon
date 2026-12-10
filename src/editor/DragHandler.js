@@ -379,6 +379,29 @@ export class DragHandler {
     let closestT = 0.5;
     let minDistance = Infinity;
 
+    const getWallTBounds = (targetWall) => {
+      let minT = 0.08;
+      let maxT = 0.92;
+      const [ax, az] = targetWall.from;
+      const [bx, bz] = targetWall.to;
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 0.01) return { minT, maxT };
+      const ux = (bx - ax) / len;
+      const uz = (bz - az) / len;
+      for (const other of walls) {
+        if (!other || other.id === targetWall.id) continue;
+        const olen = Math.hypot(other.to[0] - other.from[0], other.to[1] - other.from[1]);
+        if (olen < 0.01) continue;
+        const oux = (other.to[0] - other.from[0]) / olen;
+        const ouz = (other.to[1] - other.from[1]) / olen;
+        if (Math.abs(ux * oux + uz * ouz) < 0.995) continue;
+        if (Math.abs((other.from[0] - ax) * (-uz) + (other.from[1] - az) * ux) > 0.08) continue;
+        if (Math.hypot(other.from[0] - ax, other.from[1] - az) < 0.1 || Math.hypot(other.to[0] - ax, other.to[1] - az) < 0.1) minT = 0;
+        if (Math.hypot(other.from[0] - bx, other.from[1] - bz) < 0.1 || Math.hypot(other.to[0] - bx, other.to[1] - bz) < 0.1) maxT = 1;
+      }
+      return { minT, maxT };
+    };
+
     const requestedWall = world.wallId ? walls.find((wall) => wall.id === world.wallId) : null;
     for (const w of requestedWall ? [requestedWall] : walls) {
       const ax = w.from[0];
@@ -390,8 +413,9 @@ export class DragHandler {
       const lengthSq = dx * dx + dz * dz;
       if (lengthSq < 0.001) continue;
 
+      const { minT, maxT } = getWallTBounds(w);
       let t = ((world.x - ax) * dx + (world.z - az) * dz) / lengthSq;
-      t = Math.max(0.08, Math.min(0.92, t));
+      t = Math.max(minT, Math.min(maxT, t));
 
       const projX = ax + dx * t;
       const projZ = az + dz * t;
@@ -415,6 +439,7 @@ export class DragHandler {
       const dz = bz - az;
       const lengthSq = dx * dx + dz * dz;
       if (lengthSq > 0.001) {
+        const { minT, maxT } = getWallTBounds(closestWall);
         const rawCenterX = ax + dx * closestT;
         const rawCenterZ = az + dz * closestT;
         const snapped = Topology.snapToGridSegmentCenter(
@@ -422,7 +447,7 @@ export class DragHandler {
           this.ctx.snapEnabled,
           this.ctx.snapSize
         );
-        closestT = Math.max(0.08, Math.min(0.92, ((snapped.x - ax) * dx + (snapped.z - az) * dz) / lengthSq));
+        closestT = Math.max(minT, Math.min(maxT, ((snapped.x - ax) * dx + (snapped.z - az) * dz) / lengthSq));
       }
     }
 

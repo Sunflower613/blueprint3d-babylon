@@ -1547,10 +1547,42 @@ export class BabylonSceneRenderer {
         yMax: wallBaseY + H
       };
 
-      const wallOpenings = this.floorplan.openings.filter((op) => op.wallId === wall.id && this.document.isFloorVisible(op.floorId));
+      const ownOpenings = this.floorplan.openings.filter((op) => op.wallId === wall.id && this.document.isFloorVisible(op.floorId));
+      // 收集共线拼接（左右相接或上下叠放）且开洞区域伸入当前墙体的跨界门窗，确保交界处两面墙同步掏洞
+      const crossWallOpenings = this.floorplan.openings.filter((op) => {
+        if (op.wallId === wall.id || !this.document.isFloorVisible(op.floorId)) return false;
+        const opWall = this.document.getWall(op.wallId);
+        if (!opWall || !opWall.from || !opWall.to) return false;
+        const odx = opWall.to[0] - opWall.from[0];
+        const odz = opWall.to[1] - opWall.from[1];
+        const olen = Math.hypot(odx, odz);
+        if (olen <= 0.01) return false;
+        const oux = odx / olen;
+        const ouz = odz / olen;
+        if (Math.abs(ux * oux + uz * ouz) < 0.995) return false;
+
+        const opPos = wallPoint(opWall, op.t ?? 0.5);
+        const perpDist = Math.abs((opPos.x - x1) * (-uz) + (opPos.z - z1) * ux);
+        if (perpDist > Math.max(0.08, T * 0.6)) return false;
+
+        const opWidth = op.width || (op.type === 'door' ? 0.9 : 1.25);
+        const localCenterX = (opPos.x - x1) * ux + (opPos.z - z1) * uz;
+        if (localCenterX + opWidth / 2 <= X_min + 0.005 || localCenterX - opWidth / 2 >= X_max - 0.005) {
+          return false;
+        }
+
+        const opHeight = op.height ?? (op.type === 'door' ? 2.05 : 0.85);
+        const opSill = op.sillHeight ?? (op.type === 'door' ? 0 : 1.05);
+        const opFloorY = this.document.getFloorElevation(op.floorId || opWall.floorId);
+        const opWorldBottom = opFloorY + this.document.getOpeningElevationOffset(op) + opSill;
+        const opWorldTop = opWorldBottom + opHeight;
+        return opWorldTop > wallBaseY - bottomExtend + 0.005 && opWorldBottom < wallBaseY + H - 0.005;
+      });
+      const wallOpenings = crossWallOpenings.length > 0 ? [...ownOpenings, ...crossWallOpenings] : ownOpenings;
+      const hasCrossWallOpenings = crossWallOpenings.length > 0;
       const hasProfiledOpenings = wallOpenings.some((opening) => normalizeOpeningShape(opening.shape) !== 'square');
       const intervals = [];
-      wallOpenings.forEach((opening) => {
+      ownOpenings.forEach((opening) => {
         const width = opening.width || (opening.type === 'door' ? 0.9 : 1.25);
         const height = opening.height ?? (opening.type === 'door' ? 2.05 : 0.85);
         const sillHeight = opening.sillHeight ?? (opening.type === 'door' ? 0 : 1.05);
@@ -1777,18 +1809,27 @@ export class BabylonSceneRenderer {
         }
 
         wallOpenings.forEach((opening) => {
+          const opWall = opening.wallId === wall.id ? wall : this.document.getWall(opening.wallId);
+          if (!opWall || !opWall.from || !opWall.to) return;
           const openingWidth = opening.width || (opening.type === 'door' ? 0.9 : 1.25);
           const openingHeight = opening.height ?? (opening.type === 'door' ? 2.05 : 0.85);
           const openingSill = opening.sillHeight ?? (opening.type === 'door' ? 0 : 1.05);
-          const openingPosition = wallPoint(wall, opening.t ?? 0.5);
+          const openingPosition = wallPoint(opWall, opening.t ?? 0.5);
+          const opAngle = opening.wallId === wall.id
+            ? angle
+            : -Math.atan2(opWall.to[1] - opWall.from[1], opWall.to[0] - opWall.from[0]);
+          const opFloorY = this.document.getFloorElevation(opening.floorId || opWall.floorId);
+          const opBaseY = opening.wallId === wall.id
+            ? wallBaseY
+            : opFloorY + this.document.getOpeningElevationOffset(opening);
           const cutter = createOpeningCutterMesh(this.scene, opening, {
             width: openingWidth,
             height: openingHeight,
             depth: T * 4,
             x: openingPosition.x,
-            y: wallBaseY + openingSill + openingHeight / 2,
+            y: opBaseY + openingSill + openingHeight / 2,
             z: openingPosition.z,
-            rotation: angle
+            rotation: opAngle
           });
           wallCSG = wallCSG.subtract(BABYLON.CSG.FromMesh(cutter));
           cutter.dispose();
@@ -1810,7 +1851,7 @@ export class BabylonSceneRenderer {
         this.shadowCasters.push(result);
       };
 
-      if (hasProfiledOpenings || isRightTriangle) {
+      if (hasProfiledOpenings || isRightTriangle || hasCrossWallOpenings) {
         wallFaceBands.forEach((band) => buildProfiledWallBand('front', band, 1));
         wallFaceBands.forEach((band) => buildProfiledWallBand('back', band, -1));
       } else subBoxes.forEach((box, idx) => {

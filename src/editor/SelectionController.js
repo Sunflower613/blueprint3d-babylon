@@ -232,6 +232,35 @@ export class SelectionController {
     });
   }
 
+  _collectCollinearWallIds(wallId) {
+    const ids = new Set();
+    if (!wallId) return ids;
+    ids.add(wallId);
+    const baseWall = this.document.getWall(wallId);
+    if (!baseWall || !baseWall.from || !baseWall.to) return ids;
+    const [x1, z1] = baseWall.from;
+    const [x2, z2] = baseWall.to;
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    if (len <= 0.01) return ids;
+    const ux = dx / len;
+    const uz = dz / len;
+    const maxPerp = Math.max(0.08, (this.document.floorplan.wallThickness || 0.18) * 0.6);
+
+    for (const other of this.document.floorplan.walls || []) {
+      if (!other || other.id === wallId || !other.from || !other.to) continue;
+      const odx = other.to[0] - other.from[0];
+      const odz = other.to[1] - other.from[1];
+      const olen = Math.hypot(odx, odz);
+      if (olen <= 0.01) continue;
+      if (Math.abs(ux * (odx / olen) + uz * (odz / olen)) < 0.995) continue;
+      const perpDist = Math.abs((other.from[0] - x1) * (-uz) + (other.from[1] - z1) * ux);
+      if (perpDist <= maxPerp) ids.add(other.id);
+    }
+    return ids;
+  }
+
   // --- Opening / Door / Window Drag Preview ---
   beginOpeningDragPreview(openingId) {
     if (this.renderer.isDisposed) return false;
@@ -242,12 +271,18 @@ export class SelectionController {
     const openingNode = this.renderer.openingNodes.get(openingId);
     if (!opening || !wall || !wallNode || !openingNode) return false;
 
+    const affectedWallIds = this._collectCollinearWallIds(wall.id);
+    const affectedWallNodes = [...affectedWallIds]
+      .map((id) => this.renderer.wallNodes.get(id))
+      .filter(Boolean);
     const wallMeshes = wallNode.getChildMeshes();
     const frontMaterial = wallMeshes.find((mesh) => mesh.metadata?.side === 'front')?.material
       || wallMeshes[0]?.material;
     const backMaterial = wallMeshes.find((mesh) => mesh.metadata?.side === 'back')?.material
       || frontMaterial;
-    const wallMaterials = [...new Set(wallMeshes.map((mesh) => mesh.material).filter(Boolean))];
+    const wallMaterials = [...new Set(
+      affectedWallNodes.flatMap((node) => node.getChildMeshes().map((mesh) => mesh.material)).filter(Boolean)
+    )];
     if (!frontMaterial || wallMaterials.length === 0) return false;
 
     const [x1, z1] = wall.from;
@@ -290,7 +325,9 @@ export class SelectionController {
       root,
       plugins,
       wallId: wall.id,
+      wallIds: affectedWallIds,
       wallNode,
+      wallNodes: affectedWallNodes,
       openingNode,
       wallMaterials
     });
@@ -303,17 +340,24 @@ export class SelectionController {
     if (!preview || !opening) return Promise.resolve(false);
 
     this.renderer.openingDragPreviews.delete(openingId);
-    const oldWallNode = preview.wallNode;
+    const oldWallNodes = preview.wallNodes?.length ? preview.wallNodes : [preview.wallNode].filter(Boolean);
     const oldOpeningNode = preview.openingNode;
     const oldMeshes = new Set([
-      ...oldWallNode.getChildMeshes(),
-      ...oldOpeningNode.getChildMeshes()
+      ...oldWallNodes.flatMap((node) => (node && !node.isDisposed() ? node.getChildMeshes() : [])),
+      ...(oldOpeningNode && !oldOpeningNode.isDisposed() ? oldOpeningNode.getChildMeshes() : [])
     ]);
     const sharedMaterials = new Set(Object.values(this.renderer.materials));
-    const oldOpeningMaterials = [...new Set(oldOpeningNode.getChildMeshes().map((mesh) => mesh.material).filter(Boolean))]
-      .filter((material) => !sharedMaterials.has(material) && !preview.wallMaterials.includes(material));
+    const oldOpeningMaterials = [...new Set(
+      (oldOpeningNode && !oldOpeningNode.isDisposed() ? oldOpeningNode.getChildMeshes() : [])
+        .map((mesh) => mesh.material)
+        .filter(Boolean)
+    )].filter((material) => !sharedMaterials.has(material) && !preview.wallMaterials.includes(material));
 
-    this.renderer.buildWalls(new Set([preview.wallId, opening.wallId]));
+    const rebuildWallIds = new Set([
+      ...(preview.wallIds || [preview.wallId]),
+      ...this._collectCollinearWallIds(opening.wallId)
+    ]);
+    this.renderer.buildWalls(rebuildWallIds);
     this.renderer.buildOpenings(new Set([openingId]));
 
     let cleaned = false;
@@ -322,8 +366,10 @@ export class SelectionController {
       cleaned = true;
       try {
         preview.root.dispose(false, false);
-        oldWallNode.dispose(false, false);
-        oldOpeningNode.dispose(false, false);
+        oldWallNodes.forEach((node) => {
+          if (node && !node.isDisposed()) node.dispose(false, false);
+        });
+        if (oldOpeningNode && !oldOpeningNode.isDisposed()) oldOpeningNode.dispose(false, false);
         preview.wallMaterials.forEach((material) => material.dispose(false, true));
         oldOpeningMaterials.forEach((material) => material.dispose(false, true));
 

@@ -200,3 +200,91 @@ test('3MF 导出正确输出带离地高度和窗洞的直角三角形墙体', (
   }
   assert.ok(count > 0, '应包含抬升至 2.2m 以上的直角三角形墙体顶点');
 });
+
+test('方形墙与三角墙拼成梯形墙并在交界处放窗户时，两面墙同时掏洞且拖动松手同步刷新', async () => {
+  const engine = new BABYLON.NullEngine();
+  const scene = new BABYLON.Scene(engine);
+
+  try {
+    const editor = createEditor({
+      scene,
+      floorplan: createMinimalFloorplan([
+        { id: 'w_rect', from: [0, 0], to: [4, 0], floorId: 'floor_1', shape: 'rectangle' },
+        { id: 'w_tri', from: [4, 0], to: [8, 0], floorId: 'floor_1', shape: 'right-triangle', mirrored: false }
+      ])
+    });
+    editor.enableRendering();
+
+    const floorY = editor.getFloorElevation('floor_1');
+
+    // 在交界点 x=4.0（w_rect 的 t=1.0）放置宽 1.4m 的窗户，左半边在方形墙 [3.3, 4.0]，右半边在三角墙 [4.0, 4.7]
+    const win = editor.addOpening('w_rect', 'window', 1.0, 'square');
+    assert.ok(win, '应允许在共线拼接交界处放置窗户');
+    assert.equal(win.t, 1, '共线拼接端点应允许门窗中心正好落在交界处 t=1');
+    editor.updateOpening(win.id, { width: 1.4, height: 0.9, sillHeight: 0.6 });
+
+    // 验证方形墙左侧半洞（x=3.6, y=floorY+1.05）已掏通
+    const leftHoleRay = new BABYLON.Ray(new BABYLON.Vector3(3.6, floorY + 1.05, -2), new BABYLON.Vector3(0, 0, 1), 10);
+    const leftHoleHit = scene.pickWithRay(leftHoleRay, (mesh) => mesh.metadata?.blueprintWallId === 'w_rect');
+    assert.equal(leftHoleHit?.hit, false, '交界处左侧方形墙部分应已被掏通');
+
+    // 验证三角墙右侧半洞（x=4.4, y=floorY+1.05）也同步掏通（此前会被三角墙实心堵住）
+    const rightHoleRay = new BABYLON.Ray(new BABYLON.Vector3(4.4, floorY + 1.05, -2), new BABYLON.Vector3(0, 0, 1), 10);
+    const rightHoleHit = scene.pickWithRay(rightHoleRay, (mesh) => mesh.metadata?.blueprintWallId === 'w_tri');
+    assert.equal(rightHoleHit?.hit, false, '交界处右侧三角墙部分也应同步掏通');
+
+    // 验证三角墙未开洞实体区（x=5.5, y=floorY+0.5）依然实体可命中
+    const solidTriRay = new BABYLON.Ray(new BABYLON.Vector3(5.5, floorY + 0.5, -2), new BABYLON.Vector3(0, 0, 1), 10);
+    const solidTriHit = scene.pickWithRay(solidTriRay, (mesh) => mesh.metadata?.blueprintWallId === 'w_tri');
+    assert.equal(solidTriHit?.hit, true, '三角墙非窗洞区域应保持实体');
+
+    // 验证拖动窗户远离交界处后松手，右侧三角墙同步重建补回实心墙面
+    assert.equal(editor.beginEntityPreview('opening', win.id), true);
+    editor.updateEntityPreview('opening', win.id, { wallId: 'w_rect', t: 0.35 });
+    await editor.commitEntityPreview('opening', win.id);
+
+    const restoredTriHit = scene.pickWithRay(rightHoleRay, (mesh) => mesh.metadata?.blueprintWallId === 'w_tri');
+    assert.equal(restoredTriHit?.hit, true, '窗户拖离交界处松手后，相邻三角墙应同步补回实体');
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+test('上下叠放的方形墙与离地三角墙在交界高度放窗户时，上下两面墙同步掏洞', () => {
+  const engine = new BABYLON.NullEngine();
+  const scene = new BABYLON.Scene(engine);
+
+  try {
+    const editor = createEditor({
+      scene,
+      floorplan: createMinimalFloorplan([
+        { id: 'w_bottom', from: [0, 0], to: [4, 0], floorId: 'floor_1', shape: 'rectangle', height: 2.0 },
+        { id: 'w_top', from: [0, 0], to: [4, 0], floorId: 'floor_1', shape: 'right-triangle', elevation: 2.0, height: 2.0 }
+      ])
+    });
+    editor.enableRendering();
+
+    const floorY = editor.getFloorElevation('floor_1');
+    // 在下方墙 x=1.0 (t=0.25) 放一扇从 1.5m 到 2.5m 的窗户，跨过 2.0m 上下交界线
+    const win = editor.addOpening('w_bottom', 'window', 0.25, 'square');
+    editor.updateOpening(win.id, { width: 0.8, height: 1.0, sillHeight: 1.5 });
+
+    const bottomHoleRay = new BABYLON.Ray(new BABYLON.Vector3(1.0, floorY + 1.75, -2), new BABYLON.Vector3(0, 0, 1), 10);
+    assert.equal(
+      scene.pickWithRay(bottomHoleRay, (mesh) => mesh.metadata?.blueprintWallId === 'w_bottom')?.hit,
+      false,
+      '下方方形墙上半截应被掏通'
+    );
+
+    const topHoleRay = new BABYLON.Ray(new BABYLON.Vector3(1.0, floorY + 2.25, -2), new BABYLON.Vector3(0, 0, 1), 10);
+    assert.equal(
+      scene.pickWithRay(topHoleRay, (mesh) => mesh.metadata?.blueprintWallId === 'w_top')?.hit,
+      false,
+      '上方离地三角墙下半截也应同步掏通'
+    );
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});

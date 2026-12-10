@@ -1,0 +1,64 @@
+example/js/EditorUi.js
+  h_784d76c5d0e1d4 1275
+example/js/EntityManager.js
+  h_784d76c5d0e1d4 2-19,224-225,348,359-394,484,507-509,1034-1142,1150-1152,1169-1177,1199-1209,1265-1266,1314
+example/js/FirstPersonController.js
+  h_784d76c5d0e1d4 598,787,797,799,801-802,804
+example/js/FurniturePlacementController.js
+  h_784d76c5d0e1d4 95,189-192
+example/js/TargetHandler.js
+  h_784d76c5d0e1d4 148
+example/js/UiControls.js
+  h_784d76c5d0e1d4 9,112,273,342,344-346
+example/js/ViewController.js
+  h_784d76c5d0e1d4 214-231
+example/styles.css
+  h_784d76c5d0e1d4 2195,2197-2199,2202
+skills/create-buildings/references/furniture-catalog.md
+  h_784d76c5d0e1d4 3,9-24,28-46,50-68,72-121,125-285,289-318,322-354,358-383,387-420,424-518
+skills/create-buildings/scripts/update-catalogs.mjs
+  h_784d76c5d0e1d4 252,255,257,276,285-286,289-293,295-297
+skills/furniture-capture/scripts/browser_capture.js
+  h_784d76c5d0e1d4 255
+src/api/index.js
+  h_784d76c5d0e1d4 160,168,171-173
+src/core/exporterUtils.js
+  h_784d76c5d0e1d4 159,170,179,186,193,200-220
+src/core/primitives.js
+  h_784d76c5d0e1d4 311-398
+src/editor/Topology.js
+  h_784d76c5d0e1d4 201,222,1243-1500
+src/furniture/_helpers.js
+  h_784d76c5d0e1d4 2,102-109
+src/furniture/appliances.js
+  h_784d76c5d0e1d4 42,45-46,49-62,64-76,78,80-84,87-91,93-105,483-1034
+src/furniture/bathroom.js
+  h_784d76c5d0e1d4 6,426-904
+src/furniture/clothing.js
+  h_784d76c5d0e1d4 1277-1664
+src/furniture/custom.js
+  h_784d76c5d0e1d4 1,98-113
+src/furniture/decor.js
+  h_784d76c5d0e1d4 1,1731-2125,2146-2151
+src/furniture/index.js
+  h_784d76c5d0e1d4 61-62,65-67,103-104,145-331,346-347,355-372
+tests/furniture/appliancePower.test.mjs
+  h_784d76c5d0e1d4 15-16,19-21,30-31
+tests/furniture/furniture.test.mjs
+  h_784d76c5d0e1d4 5,23,32,37,57,67-69
+tests/furniture/newFurnitureAndDryingRod.test.mjs
+  h_784d76c5d0e1d4 1-451
+vite.config.js
+  h_784d76c5d0e1d4 17-22,106-118,120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.8",
+  "base_commit_sha": "6853f397b29c63c1e5c3b74fd9cd74c33174c626",
+  "prompts": {},
+  "humans": {
+    "h_784d76c5d0e1d4": {
+      "author": "Sunflower <tangjiao17@h-partners.com>"
+    }
+  }
+}

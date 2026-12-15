@@ -1,9 +1,16 @@
-import { boxComponent, cylinderComponent, sphereComponent } from './_helpers.js';
+import { boxComponent, cylinderComponent, sphereComponent, latheComponent } from './_helpers.js';
+import { buildCloth, buildPantsOrSkirt, buildHat, buildShoes } from './clothingBuilders.js';
+export { buildCloth, buildPantsOrSkirt, buildHat, buildShoes };
 // ==================== 7. 模特 (3个) ====================
 
 export const clothing_mannequin_male = {
   type: 'clothing_mannequin_male',
   name: '男装模特',
+  getHeadAnchor(size) {
+    const headD = size.width * 0.4;
+    const headCenterY = size.height * 0.92 + headD / 2;
+    return { centerY: headCenterY, centerZ: 0, radiusX: headD * 0.5, radiusY: headD * 0.52, radiusZ: headD * 0.5 };
+  },
   unit: 'm',
   defaultSize: { width: 0.4, depth: 0.2, height: 1.85 },
   components: [
@@ -18,6 +25,11 @@ export const clothing_mannequin_male = {
 export const clothing_mannequin_female = {
   type: 'clothing_mannequin_female',
   name: '女装模特',
+  getHeadAnchor(size) {
+    const headD = size.width * 0.4;
+    const headCenterY = size.height * 0.92 + headD / 2;
+    return { centerY: headCenterY, centerZ: 0, radiusX: headD * 0.5, radiusY: headD * 0.52, radiusZ: headD * 0.5 };
+  },
   unit: 'm',
   defaultSize: { width: 0.35, depth: 0.18, height: 1.7 },
   components: [
@@ -32,6 +44,11 @@ export const clothing_mannequin_female = {
 export const clothing_mannequin_child = {
   type: 'clothing_mannequin_child',
   name: '童装模特',
+  getHeadAnchor(size) {
+    const headD = size.width * 0.5;
+    const headCenterY = size.height * 0.92 + headD / 2;
+    return { centerY: headCenterY, centerZ: 0, radiusX: headD * 0.5, radiusY: headD * 0.52, radiusZ: headD * 0.5 };
+  },
   unit: 'm',
   defaultSize: { width: 0.3, depth: 0.15, height: 1.1 },
   components: [
@@ -42,398 +59,6 @@ export const clothing_mannequin_child = {
     buildMannequin(registry, item, clothing_mannequin_child, node, size, 'child');
   }
 };
-
-/**
- * 1. 构建衣服/连衣裙 (无衣架，占满高度)
- */
-export function buildCloth(registry, item, definition, node, size, options = {}) {
-  const sleeveType = options.sleeveType || 'short'; // 'none', 'short', 'long', 'strap'
-  const hasCollar = options.hasCollar !== false;
-  const hasHood = !!options.hasHood;
-  const skirtType = options.skirtType || 'none'; // 'none', 'straight', 'flare'
-  const isLolita = !!options.isLolita;
-
-  node.getChildMeshes().forEach(m => m.dispose());
-
-  // 衣服大身 (Body)
-  const isShortCloth = skirtType === 'none';
-  const bottomY = isShortCloth ? size.height * 0.08 : size.height * 0.02;
-  const topY = size.height * 0.98;
-  const bodyH = topY - bottomY;
-
-  const topBodyH = isShortCloth ? bodyH : bodyH * 0.45;
-  const topBodyY = topY - topBodyH / 2;
-
-  boxComponent(registry, item, definition, 'fabric', {
-    width: size.width * 0.8,
-    height: topBodyH,
-    depth: size.depth * 0.85
-  }, {
-    position: { x: 0, y: topBodyY, z: 0 }
-  }, { parent: node });
-
-  // 裙摆 (如果是裙子)
-  if (skirtType === 'straight') {
-    const skirtH = bodyH * 0.55;
-    boxComponent(registry, item, definition, 'fabric', {
-      width: size.width * 0.84,
-      height: skirtH,
-      depth: size.depth * 0.88
-    }, {
-      position: { x: 0, y: bottomY + skirtH / 2, z: 0 }
-    }, { parent: node });
-  } else if (skirtType === 'flare') {
-    const skirtH = bodyH * 0.55;
-    cylinderComponent(registry, item, definition, 'fabric', {
-      height: skirtH,
-      diameterTop: size.width * 0.8,
-      diameterBottom: isLolita ? size.width * 1.4 : size.width * 1.05,
-      tessellation: 16
-    }, {
-      position: { x: 0, y: bottomY + skirtH / 2, z: 0 }
-    }, { parent: node });
-  }
-
-  // 袖子 (Sleeves)
-  if (sleeveType === 'short') {
-    [-1, 1].forEach(side => {
-      boxComponent(registry, item, definition, 'fabric', {
-        width: size.width * 0.18,
-        height: size.height * 0.2,
-        depth: size.depth * 0.85
-      }, {
-        position: { x: side * size.width * 0.45, y: size.height * 0.84, z: 0 },
-        rotation: { x: 0, y: 0, z: -side * 0.4 }
-      }, { parent: node });
-    });
-  } else if (sleeveType === 'long') {
-    [-1, 1].forEach(side => {
-      boxComponent(registry, item, definition, 'fabric', {
-        width: size.width * 0.14,
-        height: size.height * 0.5,
-        depth: size.depth * 0.8
-      }, {
-        position: { x: side * size.width * 0.42, y: size.height * 0.65, z: 0 },
-        rotation: { x: 0, y: 0, z: -side * 0.18 }
-      }, { parent: node });
-    });
-  } else if (sleeveType === 'strap') {
-    [-1, 1].forEach(side => {
-      boxComponent(registry, item, definition, 'collar', {
-        width: size.width * 0.04,
-        height: size.height * 0.1,
-        depth: size.depth * 0.12
-      }, {
-        position: { x: side * size.width * 0.25, y: size.height * 0.93, z: 0 }
-      }, { parent: node });
-    });
-  }
-
-  // 领口 (Collar)
-  if (hasCollar) {
-    boxComponent(registry, item, definition, 'collar', {
-      width: size.width * 0.36,
-      height: size.height * 0.05,
-      depth: size.depth * 0.9
-    }, {
-      position: { x: 0, y: size.height * 0.96, z: 0 }
-    }, { parent: node });
-  }
-
-  // 连帽 (Hood)
-  if (hasHood) {
-    sphereComponent(registry, item, definition, 'collar', {
-      diameter: size.width * 0.3
-    }, {
-      position: { x: 0, y: size.height * 0.95, z: -size.depth * 0.15 }
-    }, { parent: node });
-  }
-}
-
-/**
- * 2. 构建裤子/短裙 (无衣架，占满高度)
- */
-export function buildPantsOrSkirt(registry, item, definition, node, size, options = {}) {
-  const isSkirt = !!options.isSkirt;
-  const pantsLength = options.pantsLength || 'long';
-  const skirtType = options.skirtType || 'straight';
-
-  node.getChildMeshes().forEach(m => m.dispose());
-
-  const topY = size.height * 0.98;
-  const bottomY = size.height * 0.02;
-  const garmentH = topY - bottomY;
-
-  if (isSkirt) {
-    if (skirtType === 'pleated') {
-      cylinderComponent(registry, item, definition, 'fabric', {
-        height: garmentH,
-        diameterTop: size.width * 0.7,
-        diameterBottom: size.width * 1.05,
-        tessellation: 20
-      }, {
-        position: { x: 0, y: bottomY + garmentH / 2, z: 0 }
-      }, { parent: node });
-    } else if (skirtType === 'a_line') {
-      cylinderComponent(registry, item, definition, 'fabric', {
-        height: garmentH,
-        diameterTop: size.width * 0.68,
-        diameterBottom: size.width * 0.98,
-        tessellation: 12
-      }, {
-        position: { x: 0, y: bottomY + garmentH / 2, z: 0 }
-      }, { parent: node });
-    } else {
-      boxComponent(registry, item, definition, 'fabric', {
-        width: size.width * 0.72,
-        height: garmentH,
-        depth: size.depth * 0.85
-      }, {
-        position: { x: 0, y: bottomY + garmentH / 2, z: 0 }
-      }, { parent: node });
-    }
-  } else {
-    const waistH = size.height * 0.1;
-    boxComponent(registry, item, definition, 'detail', {
-      width: size.width * 0.8,
-      height: waistH,
-      depth: size.depth * 0.8
-    }, {
-      position: { x: 0, y: topY - waistH / 2, z: 0 }
-    }, { parent: node });
-
-    let legBottomY = bottomY;
-    if (pantsLength === 'short') {
-      legBottomY = size.height * 0.5;
-    } else if (pantsLength === 'medium') {
-      legBottomY = size.height * 0.3;
-    }
-    const legH = (topY - waistH) - legBottomY;
-
-    [-1, 1].forEach(side => {
-      boxComponent(registry, item, definition, 'fabric', {
-        width: size.width * 0.35,
-        height: legH,
-        depth: size.depth * 0.78
-      }, {
-        position: { x: side * size.width * 0.2, y: legBottomY + legH / 2, z: 0 }
-      }, { parent: node });
-    });
-
-    if (options.hasCargoPockets) {
-      [-1, 1].forEach(side => {
-        boxComponent(registry, item, definition, 'detail', {
-          width: size.width * 0.07,
-          height: legH * 0.3,
-          depth: size.depth * 0.84
-        }, {
-          position: { x: side * (size.width * 0.35 + size.width * 0.04), y: legBottomY + legH * 0.5, z: 0 }
-        }, { parent: node });
-      });
-    }
-  }
-}
-
-/**
- * 3. 构建帽子 (平放)
- */
-export function buildHat(registry, item, definition, node, size, options = {}) {
-  const brimType = options.brimType || 'round'; // 'round', 'front', 'none', 'downward', 'cowboy'
-  const crownType = options.crownType || 'sphere'; // 'sphere', 'cylinder', 'flat'
-
-  node.getChildMeshes().forEach(m => m.dispose());
-
-  const brimH = size.height * 0.08;
-  if (brimType === 'round') {
-    cylinderComponent(registry, item, definition, 'brim', {
-      height: brimH,
-      diameterTop: size.width,
-      diameterBottom: size.width,
-      tessellation: 24
-    }, {
-      position: { x: 0, y: brimH / 2, z: 0 }
-    }, { parent: node });
-  } else if (brimType === 'front') {
-    boxComponent(registry, item, definition, 'brim', {
-      width: size.width * 0.75,
-      height: brimH,
-      depth: size.depth * 0.45
-    }, {
-      position: { x: 0, y: brimH / 2, z: size.depth * 0.25 },
-      rotation: { x: 0.1, y: 0, z: 0 }
-    }, { parent: node });
-  } else if (brimType === 'downward') {
-    cylinderComponent(registry, item, definition, 'brim', {
-      height: size.height * 0.22,
-      diameterTop: size.width * 0.65,
-      diameterBottom: size.width,
-      tessellation: 20
-    }, {
-      position: { x: 0, y: size.height * 0.11, z: 0 }
-    }, { parent: node });
-  } else if (brimType === 'cowboy') {
-    cylinderComponent(registry, item, definition, 'brim', {
-      height: brimH,
-      diameterTop: size.width,
-      diameterBottom: size.width,
-      tessellation: 20
-    }, {
-      position: { x: 0, y: size.height * 0.12, z: 0 },
-      rotation: { x: 0.08, y: 0, z: 0.12 }
-    }, { parent: node });
-  }
-
-  const crownYStart = brimType === 'downward' ? size.height * 0.22 : (brimType === 'cowboy' ? size.height * 0.15 : brimH);
-  const crownH = size.height - crownYStart;
-
-  if (crownType === 'sphere') {
-    sphereComponent(registry, item, definition, 'fabric', {
-      diameter: size.width * 0.68
-    }, {
-      position: { x: 0, y: crownYStart + crownH * 0.4, z: brimType === 'front' ? -size.depth * 0.05 : 0 }
-    }, { parent: node });
-  } else if (crownType === 'cylinder') {
-    cylinderComponent(registry, item, definition, 'fabric', {
-      height: crownH,
-      diameterTop: size.width * 0.6,
-      diameterBottom: size.width * 0.62,
-      tessellation: 20
-    }, {
-      position: { x: 0, y: crownYStart + crownH / 2, z: 0 }
-    }, { parent: node });
-  } else if (crownType === 'flat') {
-    cylinderComponent(registry, item, definition, 'fabric', {
-      height: crownH,
-      diameterTop: size.width * 0.68,
-      diameterBottom: size.width * 0.72,
-      tessellation: 20
-    }, {
-      position: { x: 0, y: crownYStart + crownH / 2, z: 0 }
-    }, { parent: node });
-  }
-
-  if (options.hasBand) {
-    const bandH = crownH * 0.25;
-    cylinderComponent(registry, item, definition, 'detail', {
-      height: bandH,
-      diameterTop: size.width * 0.63,
-      diameterBottom: size.width * 0.64,
-      tessellation: 20
-    }, {
-      position: { x: 0, y: crownYStart + bandH / 2, z: 0 }
-    }, { parent: node });
-  }
-}
-
-/**
- * 4. 构建鞋子 (一双)
- */
-export function buildShoes(registry, item, definition, node, size, options = {}) {
-  const heelType = options.heelType || 'flat';
-  const shaftType = options.shaftType || 'low';
-  const isOpen = !!options.isOpen;
-
-  node.getChildMeshes().forEach(m => m.dispose());
-
-  const shoeWidth = size.width * 0.38;
-  const shoeDepth = size.depth * 0.95;
-
-  [-1, 1].forEach(side => {
-    const xOffset = side * size.width * 0.26;
-
-    const soleH = size.height * 0.12;
-    const heelH = heelType === 'heel' ? size.height * 0.48 : 0;
-
-    // 1. 鞋底与鞋跟渲染
-    if (heelType === 'heel') {
-      // 抬高的后部鞋底
-      boxComponent(registry, item, definition, 'sole', {
-        width: shoeWidth,
-        height: soleH,
-        depth: shoeDepth * 0.5
-      }, {
-        position: { x: xOffset, y: heelH + soleH / 2, z: -shoeDepth * 0.25 }
-      }, { parent: node });
-
-      // 平贴的前部鞋底
-      boxComponent(registry, item, definition, 'sole', {
-        width: shoeWidth,
-        height: soleH,
-        depth: shoeDepth * 0.5
-      }, {
-        position: { x: xOffset, y: soleH / 2, z: shoeDepth * 0.25 }
-      }, { parent: node });
-
-      // 倾斜的中部鞋底连板
-      const middleD = shoeDepth * 0.22;
-      boxComponent(registry, item, definition, 'sole', {
-        width: shoeWidth * 0.98,
-        height: soleH * 0.9,
-        depth: middleD
-      }, {
-        position: { x: xOffset, y: heelH / 2 + soleH / 2, z: 0 },
-        rotation: { x: -Math.atan2(heelH, shoeDepth * 0.5), y: 0, z: 0 }
-      }, { parent: node });
-
-      // 鞋跟向下支撑
-      cylinderComponent(registry, item, definition, 'sole', {
-        height: heelH,
-        diameterTop: size.width * 0.04,
-        diameterBottom: size.width * 0.04
-      }, {
-        position: { x: xOffset, y: heelH / 2, z: -shoeDepth * 0.38 }
-      }, { parent: node });
-    } else {
-      // 平底鞋底
-      boxComponent(registry, item, definition, 'sole', {
-        width: shoeWidth,
-        height: soleH,
-        depth: shoeDepth
-      }, {
-        position: { x: xOffset, y: soleH / 2, z: 0 }
-      }, { parent: node });
-    }
-
-    // 2. 前鞋面
-    const frontH = size.height * 0.25;
-    const frontD = shoeDepth * 0.55;
-    boxComponent(registry, item, definition, 'fabric', {
-      width: shoeWidth * 0.95,
-      height: frontH,
-      depth: frontD
-    }, {
-      position: { x: xOffset, y: soleH + frontH / 2, z: shoeDepth * 0.20 }
-    }, { parent: node });
-
-    // 3. 后鞋帮
-    if (!isOpen) {
-      let shaftH = size.height * 0.3;
-      if (shaftType === 'high') {
-        shaftH = size.height * 0.78;
-      } else if (shaftType === 'mid') {
-        shaftH = size.height * 0.52;
-      }
-      boxComponent(registry, item, definition, 'fabric', {
-        width: shoeWidth * 0.95,
-        height: shaftH,
-        depth: shoeDepth * 0.45
-      }, {
-        position: { x: xOffset, y: heelH + soleH + shaftH / 2, z: -shoeDepth * 0.22 }
-      }, { parent: node });
-    }
-
-    // 4. 鞋带
-    if (options.hasLaces && !isOpen) {
-      boxComponent(registry, item, definition, 'detail', {
-        width: shoeWidth * 0.5,
-        height: size.height * 0.05,
-        depth: shoeDepth * 0.25
-      }, {
-        position: { x: xOffset, y: soleH + frontH + size.height * 0.03, z: shoeDepth * 0.05 }
-      }, { parent: node });
-    }
-  });
-}
 
 /**
  * 5. 构建陈列模特 (男、女、小孩)
@@ -1662,3 +1287,519 @@ export const xDryingRackFurniture = {
     });
   }
 };
+
+/**
+ * 挂顶晾衣杆 (Ceiling Drying Rod)
+ * 吸顶式双杆升降晾衣架，支持自动吸附衣服（自动生衣架）、衣架、裤架、袜夹与挂钩。
+ */
+export const ceilingDryingRodFurniture = {
+  type: 'ceiling_drying_rod',
+  name: '挂顶晾衣杆',
+  unit: 'm',
+  placeType: 'ceiling',
+  defaultSize: { width: 1.5, depth: 0.48, height: 0.85 },
+  getHangingRods(size) {
+    const rodY = size.height * 0.08;
+    const rodHalfZ = size.depth * 0.36;
+    const halfLength = Math.max(0.12, size.width / 2 - 0.1);
+    return [
+      { y: rodY, z: -rodHalfZ, halfLength, radius: 0.014 },
+      { y: rodY, z: rodHalfZ, halfLength, radius: 0.014 }
+    ];
+  },
+  components: [
+    { id: 'host', label: '吸顶机箱', defaultColor: '#f5f6f8' },
+    { id: 'frame', label: '伸缩臂与晾杆', defaultColor: '#cfd8dc' },
+    { id: 'accent', label: '端头与滑轮', defaultColor: '#455a64' }
+  ],
+  build(registry, item, node, size) {
+    const w = size.width;
+    const d = size.depth;
+    const h = size.height;
+    const hostH = Math.min(0.08, h * 0.12);
+    const hostY = h - hostH / 2;
+    const rodY = h * 0.08;
+    const rodHalfZ = d * 0.36;
+    const armX = w * 0.32;
+    const tubeD = 0.026;
+
+    // 1. 顶部吸顶机箱与底部微发光装饰条
+    boxComponent(registry, item, ceilingDryingRodFurniture, 'host', {
+      width: w * 0.72, height: hostH, depth: d * 0.56
+    }, { position: { x: 0, y: hostY, z: 0 } }, { parent: node });
+
+    boxComponent(registry, item, ceilingDryingRodFurniture, 'accent', {
+      width: w * 0.68, height: 0.01, depth: d * 0.5
+    }, { position: { x: 0, y: h - hostH - 0.005, z: 0 } }, { parent: node });
+
+    // 2. 左右两组 X 折叠伸缩剪刀架 + 垂直钢丝吊绳
+    const spanY = Math.max(0.2, h - hostH - rodY);
+    const crossCount = 2;
+    const segH = spanY / crossCount;
+    const armSpanZ = rodHalfZ * 1.4;
+    const segLen = Math.hypot(segH, armSpanZ);
+    const segTilt = Math.atan2(armSpanZ, segH);
+
+    [-1, 1].forEach((side) => {
+      const x = side * armX;
+      for (let i = 0; i < crossCount; i++) {
+        const cy = rodY + segH * (i + 0.5);
+        boxComponent(registry, item, ceilingDryingRodFurniture, 'frame', {
+          width: 0.012, height: segLen, depth: 0.016
+        }, { position: { x: x - 0.008, y: cy, z: 0 }, rotation: { x: segTilt, y: 0, z: 0 } }, { parent: node });
+
+        boxComponent(registry, item, ceilingDryingRodFurniture, 'frame', {
+          width: 0.012, height: segLen, depth: 0.016
+        }, { position: { x: x + 0.008, y: cy, z: 0 }, rotation: { x: -segTilt, y: 0, z: 0 } }, { parent: node });
+      }
+
+      // 横向连接桥（连接前后两根主杆）
+      boxComponent(registry, item, ceilingDryingRodFurniture, 'accent', {
+        width: 0.028, height: 0.022, depth: rodHalfZ * 2 + 0.04
+      }, { position: { x, y: rodY + 0.012, z: 0 } }, { parent: node });
+    });
+
+    // 3. 前后两根水平主晾衣杆 + 防滑端头
+    [-rodHalfZ, rodHalfZ].forEach((zOff) => {
+      cylinderComponent(registry, item, ceilingDryingRodFurniture, 'frame', {
+        diameterTop: tubeD, diameterBottom: tubeD, height: w, tessellation: 16
+      }, {
+        position: { x: 0, y: rodY, z: zOff },
+        rotation: { x: 0, y: 0, z: Math.PI / 2 }
+      }, { parent: node });
+
+      [-1, 1].forEach((side) => {
+        sphereComponent(registry, item, ceilingDryingRodFurniture, 'accent', {
+          diameter: tubeD * 1.38, segments: 12
+        }, { position: { x: side * (w / 2), y: rodY, z: zOff } }, { parent: node });
+      });
+    });
+  }
+};
+
+/**
+ * 单棍晾衣杆 (Single-Bar Tension Drying Rod)
+ * 简约免打孔撑杆/单根横杆，可灵活调节高程并支持自动吸附衣物与衣架。
+ */
+export const singleBarDryingRodFurniture = {
+  type: 'single_bar_drying_rod',
+  name: '单棍晾衣杆',
+  unit: 'm',
+  defaultElevation: 1.65,
+  defaultSize: { width: 1.4, depth: 0.06, height: 0.06 },
+  getHangingRods(size) {
+    return [{
+      y: size.height / 2,
+      z: 0,
+      halfLength: Math.max(0.1, size.width / 2 - 0.05),
+      radius: Math.max(0.012, size.height * 0.25)
+    }];
+  },
+  components: [
+    { id: 'rod', label: '金属晾衣杆', defaultColor: '#dce2e8' },
+    { id: 'cap', label: '防滑端头与锁环', defaultColor: '#37474f' }
+  ],
+  build(registry, item, node, size) {
+    const w = size.width;
+    const h = size.height;
+    const cy = h / 2;
+    const tubeD = Math.min(0.032, h * 0.56);
+    const padD = Math.min(0.06, h * 0.96);
+
+    // 1. 伸缩双段横杆（左粗外管 + 右细内管 + 锁紧环）
+    const leftLen = w * 0.54;
+    const rightLen = w * 0.42;
+    cylinderComponent(registry, item, singleBarDryingRodFurniture, 'rod', {
+      diameterTop: tubeD, diameterBottom: tubeD, height: leftLen, tessellation: 18
+    }, {
+      position: { x: -w / 2 + 0.02 + leftLen / 2, y: cy, z: 0 },
+      rotation: { x: 0, y: 0, z: Math.PI / 2 }
+    }, { parent: node });
+
+    cylinderComponent(registry, item, singleBarDryingRodFurniture, 'rod', {
+      diameterTop: tubeD * 0.86, diameterBottom: tubeD * 0.86, height: rightLen, tessellation: 18
+    }, {
+      position: { x: w / 2 - 0.02 - rightLen / 2, y: cy, z: 0 },
+      rotation: { x: 0, y: 0, z: Math.PI / 2 }
+    }, { parent: node });
+
+    cylinderComponent(registry, item, singleBarDryingRodFurniture, 'cap', {
+      diameterTop: tubeD * 1.24, diameterBottom: tubeD * 1.24, height: 0.035, tessellation: 16
+    }, {
+      position: { x: -w / 2 + 0.02 + leftLen, y: cy, z: 0 },
+      rotation: { x: 0, y: 0, z: Math.PI / 2 }
+    }, { parent: node });
+
+    // 2. 两端大型防滑橡胶顶墙吸盘端头
+    [-1, 1].forEach((side) => {
+      cylinderComponent(registry, item, singleBarDryingRodFurniture, 'cap', {
+        diameterTop: padD, diameterBottom: padD * 0.92, height: 0.024, tessellation: 20
+      }, {
+        position: { x: side * (w / 2 - 0.012), y: cy, z: 0 },
+        rotation: { x: 0, y: 0, z: Math.PI / 2 }
+      }, { parent: node });
+    });
+  }
+};
+
+/**
+ * 晾衣绳 (Clothesline)
+ * 带两端固定墙扣与自然微垂弧线的防风晾衣绳，支持自动吸附衣物与衣架。
+ */
+export const clotheslineFurniture = {
+  type: 'clothesline',
+  name: '晾衣绳',
+  unit: 'm',
+  defaultElevation: 1.65,
+  defaultSize: { width: 1.8, depth: 0.06, height: 0.14 },
+  getHangingRods(size) {
+    return [{
+      y: size.height * 0.45,
+      z: 0,
+      halfLength: Math.max(0.12, size.width / 2 - 0.08),
+      radius: 0.006
+    }];
+  },
+  components: [
+    { id: 'rope', label: '尼龙晾衣绳', defaultColor: '#4fc3f7' },
+    { id: 'anchor', label: '两端固定扣', defaultColor: '#455a64' },
+    { id: 'bead', label: '防风分隔珠', defaultColor: '#ffffff' }
+  ],
+  build(registry, item, node, size) {
+    const w = size.width;
+    const h = size.height;
+    const anchorY = h * 0.78;
+    const sag = Math.min(0.065, h * 0.46);
+    const segments = 12;
+
+    // 1. 两端固定座与挂环
+    [-1, 1].forEach((side) => {
+      const ax = side * (w / 2 - 0.015);
+      boxComponent(registry, item, clotheslineFurniture, 'anchor', {
+        width: 0.03, height: 0.055, depth: 0.045
+      }, { position: { x: ax, y: anchorY, z: 0 } }, { parent: node });
+
+      cylinderComponent(registry, item, clotheslineFurniture, 'anchor', {
+        diameterTop: 0.018, diameterBottom: 0.018, height: 0.025, tessellation: 12
+      }, {
+        position: { x: ax - side * 0.02, y: anchorY, z: 0 },
+        rotation: { x: 0, y: 0, z: Math.PI / 2 }
+      }, { parent: node });
+    });
+
+    // 2. 分段微垂抛物线晾衣绳与防风定位分隔珠
+    const span = w - 0.06;
+    for (let i = 0; i < segments; i++) {
+      const t0 = i / segments;
+      const t1 = (i + 1) / segments;
+      const x0 = -span / 2 + t0 * span;
+      const x1 = -span / 2 + t1 * span;
+      const y0 = anchorY - 4 * sag * t0 * (1 - t0);
+      const y1 = anchorY - 4 * sag * t1 * (1 - t1);
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      const ang = Math.atan2(y1 - y0, x1 - x0);
+
+      cylinderComponent(registry, item, clotheslineFurniture, 'rope', {
+        diameterTop: 0.008, diameterBottom: 0.008, height: len + 0.004, tessellation: 10
+      }, {
+        position: { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: 0 },
+        rotation: { x: 0, y: 0, z: ang - Math.PI / 2 }
+      }, { parent: node });
+
+      if (i > 0 && i % 2 === 0) {
+        sphereComponent(registry, item, clotheslineFurniture, 'bead', {
+          diameter: 0.016, segments: 10
+        }, { position: { x: x0, y: y0, z: 0 } }, { parent: node });
+      }
+    }
+  }
+};
+
+/**
+ * S形金属挂钩 (S-Shaped Clothing Hook)
+ * 可自动吸附挂在晾衣杆、挂顶晾衣杆、晾衣绳上。
+ */
+export const clothingHookFurniture = {
+  type: 'clothing_hook',
+  name: '挂钩',
+  unit: 'm',
+  isClothesHanger: true,
+  hookContactRatio: 0.82,
+  garmentAttachRatio: 0.24,
+  defaultSize: { width: 0.06, depth: 0.02, height: 0.14 },
+  components: [
+    { id: 'metal', label: '不锈钢钩身', defaultColor: '#cfd8dc' },
+    { id: 'tip', label: '防滑圆珠端头', defaultColor: '#37474f' }
+  ],
+  build(registry, item, node, size) {
+    const h = size.height;
+    const wireD = Math.max(0.006, Math.min(size.depth * 0.45, 0.009));
+    const hookR = Math.min(size.width * 0.36, h * 0.2);
+
+    // 1. 中段直腰
+    cylinderComponent(registry, item, clothingHookFurniture, 'metal', {
+      diameterTop: wireD, diameterBottom: wireD, height: h * 0.36, tessellation: 12
+    }, { position: { x: 0, y: h * 0.5, z: 0 } }, { parent: node });
+
+    // 2. 上弯钩弧（向右开口，内顶位于 ~0.82*h）
+    const topCenterY = h * 0.72;
+    const topAngles = [Math.PI, Math.PI * 0.65, Math.PI * 0.25, -Math.PI * 0.15];
+    for (let i = 0; i < topAngles.length - 1; i++) {
+      const a0 = topAngles[i], a1 = topAngles[i + 1];
+      const x0 = hookR + Math.cos(a0) * hookR, y0 = topCenterY + Math.sin(a0) * hookR;
+      const x1 = hookR + Math.cos(a1) * hookR, y1 = topCenterY + Math.sin(a1) * hookR;
+      cylinderComponent(registry, item, clothingHookFurniture, 'metal', {
+        diameterTop: wireD, diameterBottom: wireD, height: Math.hypot(x1 - x0, y1 - y0) + wireD * 0.3, tessellation: 10
+      }, {
+        position: { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: 0 },
+        rotation: { x: 0, y: 0, z: Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2 }
+      }, { parent: node });
+    }
+    sphereComponent(registry, item, clothingHookFurniture, 'tip', {
+      diameter: wireD * 1.8, segments: 10
+    }, { position: { x: hookR + Math.cos(-Math.PI * 0.15) * hookR, y: topCenterY + Math.sin(-Math.PI * 0.15) * hookR, z: 0 } }, { parent: node });
+
+    // 3. 下弯承重钩弧（向左开口，组成经典 S 形）
+    const botCenterY = h * 0.28;
+    const botAngles = [0, -Math.PI * 0.35, -Math.PI * 0.75, -Math.PI * 1.15];
+    for (let i = 0; i < botAngles.length - 1; i++) {
+      const a0 = botAngles[i], a1 = botAngles[i + 1];
+      const x0 = -hookR + Math.cos(a0) * hookR, y0 = botCenterY + Math.sin(a0) * hookR;
+      const x1 = -hookR + Math.cos(a1) * hookR, y1 = botCenterY + Math.sin(a1) * hookR;
+      cylinderComponent(registry, item, clothingHookFurniture, 'metal', {
+        diameterTop: wireD, diameterBottom: wireD, height: Math.hypot(x1 - x0, y1 - y0) + wireD * 0.3, tessellation: 10
+      }, {
+        position: { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: 0 },
+        rotation: { x: 0, y: 0, z: Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2 }
+      }, { parent: node });
+    }
+    sphereComponent(registry, item, clothingHookFurniture, 'tip', {
+      diameter: wireD * 1.8, segments: 10
+    }, { position: { x: -hookR + Math.cos(-Math.PI * 1.15) * hookR, y: botCenterY + Math.sin(-Math.PI * 1.15) * hookR, z: 0 } }, { parent: node });
+  }
+};
+
+/**
+ * 裤架 (Pants & Skirt Clip Hanger)
+ * 带顶部金属弯钩、水平横梁与左右双滑夹，支持自动吸附挂在晾衣杆上。
+ */
+export const pantsHangerFurniture = {
+  type: 'pants_hanger',
+  name: '裤架',
+  unit: 'm',
+  isClothesHanger: true,
+  hookContactRatio: 0.86,
+  garmentAttachRatio: 0.2,
+  defaultSize: { width: 0.34, depth: 0.035, height: 0.18 },
+  components: [
+    { id: 'bar', label: '实木/金属横梁', defaultColor: '#c8a97e' },
+    { id: 'hook', label: '金属弯钩与滑轨', defaultColor: '#cfd8dc' },
+    { id: 'clip', label: '防滑裤夹', defaultColor: '#37474f' }
+  ],
+  build(registry, item, node, size) {
+    const w = size.width;
+    const h = size.height;
+    const barY = h * 0.44;
+    const wireD = 0.006;
+
+    // 1. 水平主横梁
+    boxComponent(registry, item, pantsHangerFurniture, 'bar', {
+      width: w, height: 0.02, depth: 0.018
+    }, { position: { x: 0, y: barY, z: 0 } }, { parent: node });
+
+    // 2. 顶部挂钩直颈与弯钩
+    cylinderComponent(registry, item, pantsHangerFurniture, 'hook', {
+      diameterTop: wireD, diameterBottom: wireD, height: h * 0.24, tessellation: 10
+    }, { position: { x: 0, y: barY + h * 0.14, z: 0 } }, { parent: node });
+
+    const hookR = h * 0.12;
+    const hookCy = h * 0.82;
+    const arcAngles = [Math.PI * 1.15, Math.PI * 0.7, Math.PI * 0.25, -Math.PI * 0.15];
+    for (let i = 0; i < arcAngles.length - 1; i++) {
+      const a0 = arcAngles[i], a1 = arcAngles[i + 1];
+      const x0 = Math.cos(a0) * hookR + hookR * 0.18, y0 = hookCy + Math.sin(a0) * hookR;
+      const x1 = Math.cos(a1) * hookR + hookR * 0.18, y1 = hookCy + Math.sin(a1) * hookR;
+      cylinderComponent(registry, item, pantsHangerFurniture, 'hook', {
+        diameterTop: wireD, diameterBottom: wireD, height: Math.hypot(x1 - x0, y1 - y0) + wireD * 0.3, tessellation: 10
+      }, {
+        position: { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: 0 },
+        rotation: { x: 0, y: 0, z: Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2 }
+      }, { parent: node });
+    }
+
+    // 3. 左右两个防滑滑动裤夹（夹头 + 弹簧杆 + 胶垫夹嘴）
+    [-w * 0.34, w * 0.34].forEach((cx) => {
+      boxComponent(registry, item, pantsHangerFurniture, 'hook', {
+        width: 0.024, height: 0.028, depth: 0.024
+      }, { position: { x: cx, y: barY, z: 0 } }, { parent: node });
+
+      [-1, 1].forEach((zSide) => {
+        boxComponent(registry, item, pantsHangerFurniture, 'clip', {
+          width: 0.022, height: h * 0.36, depth: 0.008
+        }, {
+          position: { x: cx, y: barY - h * 0.22, z: zSide * 0.007 },
+          rotation: { x: zSide * 0.08, y: 0, z: 0 }
+        }, { parent: node });
+      });
+    });
+  }
+};
+
+/**
+ * 多夹晾袜盘 / 袜夹 (Multi-Clip Sock Drying Rack)
+ * 顶部大防风钩 + 4条吊链 + 圆形环架 + 12个环绕小夹子，支持自动吸附挂在晾衣杆上。
+ */
+export const sockClipRackFurniture = {
+  type: 'sock_clip_rack',
+  name: '袜夹',
+  unit: 'm',
+  isClothesHanger: true,
+  hookContactRatio: 0.9,
+  garmentAttachRatio: 0.15,
+  defaultSize: { width: 0.34, depth: 0.34, height: 0.32 },
+  components: [
+    { id: 'frame', label: '圆环骨架与吊链', defaultColor: '#cfd8dc' },
+    { id: 'clip', label: '防风夹子', defaultColor: '#4fc3f7' }
+  ],
+  build(registry, item, node, size) {
+    const r = Math.min(size.width, size.depth) * 0.46;
+    const h = size.height;
+    const ringY = h * 0.28;
+    const hubY = h * 0.72;
+    const wireD = 0.007;
+
+    // 1. 顶部大挂钩
+    cylinderComponent(registry, item, sockClipRackFurniture, 'frame', {
+      diameterTop: wireD * 1.2, diameterBottom: wireD * 1.2, height: h * 0.14, tessellation: 10
+    }, { position: { x: 0, y: hubY + h * 0.06, z: 0 } }, { parent: node });
+
+    const hookR = h * 0.095;
+    const hookCy = h * 0.88;
+    const arcAngles = [Math.PI * 1.15, Math.PI * 0.68, Math.PI * 0.22, -Math.PI * 0.18];
+    for (let i = 0; i < arcAngles.length - 1; i++) {
+      const a0 = arcAngles[i], a1 = arcAngles[i + 1];
+      const x0 = Math.cos(a0) * hookR + hookR * 0.15, y0 = hookCy + Math.sin(a0) * hookR;
+      const x1 = Math.cos(a1) * hookR + hookR * 0.15, y1 = hookCy + Math.sin(a1) * hookR;
+      cylinderComponent(registry, item, sockClipRackFurniture, 'frame', {
+        diameterTop: wireD * 1.15, diameterBottom: wireD * 1.15, height: Math.hypot(x1 - x0, y1 - y0) + wireD * 0.3, tessellation: 10
+      }, {
+        position: { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: 0 },
+        rotation: { x: 0, y: 0, z: Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2 }
+      }, { parent: node });
+    }
+
+    // 2. 四条倾斜放射吊链（从中心集线环连到圆形骨架）
+    const chainLen = Math.hypot(r, hubY - ringY);
+    const chainTilt = Math.atan2(r, hubY - ringY);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      cylinderComponent(registry, item, sockClipRackFurniture, 'frame', {
+        diameterTop: wireD * 0.85, diameterBottom: wireD * 0.85, height: chainLen, tessellation: 8
+      }, {
+        position: { x: Math.cos(ang) * r * 0.5, y: (hubY + ringY) / 2, z: Math.sin(ang) * r * 0.5 },
+        rotation: { x: -chainTilt, y: Math.PI / 2 - ang, z: 0 }
+      }, { parent: node });
+    }
+
+    // 3. 圆形主骨架（Lathe 空心圆环）+ 内十字撑条
+    const ringProfile = [
+      { x: r - 0.008, y: ringY - 0.008 },
+      { x: r + 0.008, y: ringY - 0.008 },
+      { x: r + 0.008, y: ringY + 0.008 },
+      { x: r - 0.008, y: ringY + 0.008 },
+      { x: r - 0.008, y: ringY - 0.008 }
+    ];
+    latheComponent(registry, item, sockClipRackFurniture, 'frame', {
+      shape: ringProfile,
+      tessellation: 28
+    }, { position: { x: 0, y: 0, z: 0 } }, { parent: node });
+
+    // 4. 12 个环绕下垂的彩色小夹子
+    const clipCount = 12;
+    const clipH = h * 0.22;
+    for (let i = 0; i < clipCount; i++) {
+      const ang = (i / clipCount) * Math.PI * 2;
+      const cx = Math.cos(ang) * r;
+      const cz = Math.sin(ang) * r;
+      boxComponent(registry, item, sockClipRackFurniture, 'clip', {
+        width: 0.014, height: clipH, depth: 0.018
+      }, {
+        position: { x: cx, y: ringY - clipH * 0.56, z: cz },
+        rotation: { x: 0, y: -ang, z: 0 }
+      }, { parent: node });
+    }
+  }
+};
+
+/**
+ * 假发展示头模 (Wig Head Stand)
+ * 支持自动吸附假发与发饰，移动/旋转时同步带动上方假发与发饰。
+ */
+export const wigHeadStandFurniture = {
+  type: 'wig_head_stand',
+  name: '头模',
+  unit: 'm',
+  isHeadStand: true,
+  defaultSize: { width: 0.2, depth: 0.22, height: 0.42 },
+  getHeadAnchor(size) {
+    const headCenterY = size.height * 0.72;
+    const radiusX = size.width * 0.44;
+    const radiusY = size.height * 0.26;
+    const radiusZ = size.depth * 0.45;
+    return { centerY: headCenterY, centerZ: 0, radiusX, radiusY, radiusZ };
+  },
+  components: [
+    { id: 'head', label: '头模本体', defaultColor: '#f3e5d8' },
+    { id: 'base', label: '底座支架', defaultColor: '#5d4037' }
+  ],
+  build(registry, item, node, size) {
+    const w = size.width;
+    const d = size.depth;
+    const h = size.height;
+    const baseH = h * 0.06;
+    const rodH = h * 0.26;
+    const neckH = h * 0.2;
+    const neckY = baseH + rodH;
+    const headCenterY = h * 0.72;
+
+    // 1. 圆盘稳固底座与金属/木质立柱
+    cylinderComponent(registry, item, wigHeadStandFurniture, 'base', {
+      diameterTop: w * 0.84, diameterBottom: w * 0.94, height: baseH, tessellation: 26
+    }, { position: { x: 0, y: baseH / 2, z: 0 } }, { parent: node });
+
+    cylinderComponent(registry, item, wigHeadStandFurniture, 'base', {
+      diameterTop: w * 0.14, diameterBottom: w * 0.18, height: rodH, tessellation: 16
+    }, { position: { x: 0, y: baseH + rodH / 2, z: 0 } }, { parent: node });
+
+    // 2. 仿真优雅脖颈与锁骨过渡
+    const neckProfile = [
+      { x: 0, y: neckY },
+      { x: w * 0.34, y: neckY },
+      { x: w * 0.24, y: neckY + neckH * 0.45 },
+      { x: w * 0.22, y: neckY + neckH }
+    ];
+    latheComponent(registry, item, wigHeadStandFurniture, 'head', {
+      shape: neckProfile,
+      tessellation: 24
+    }, { position: { x: 0, y: 0, z: 0 } }, { parent: node });
+
+    // 3. 仿真比例椭圆头颅（含下颌收束与微凸鼻梁轮廓）
+    sphereComponent(registry, item, wigHeadStandFurniture, 'head', {
+      diameterX: w * 0.86,
+      diameterY: h * 0.52,
+      diameterZ: d * 0.9,
+      segments: 24
+    }, { position: { x: 0, y: headCenterY, z: 0 } }, { parent: node });
+
+    // 微雕鼻梁轮廓（明确朝向 +Z 正面，方便佩戴刘海假发与发饰对齐方向）
+    boxComponent(registry, item, wigHeadStandFurniture, 'head', {
+      width: w * 0.09, height: h * 0.11, depth: d * 0.12
+    }, {
+      position: { x: 0, y: headCenterY - h * 0.02, z: d * 0.43 },
+      rotation: { x: -0.22, y: 0, z: 0 }
+    }, { parent: node });
+  }
+};
+
+export * from './clothingWigs.js';
+export * from './clothingAccessories.js';

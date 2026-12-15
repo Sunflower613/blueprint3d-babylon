@@ -148,6 +148,9 @@ export function getItemRoomElevationOffset(floorplan, item) {
  */
 export function isItemSnappedToBookshelfOrMannequin(item, items, getFurnitureDefinition) {
   if (!items || !item) return false;
+  if (item.headHostId && items.some((other) => other && other.id === item.headHostId)) {
+    return true;
+  }
   
   const INCHES_PER_UNIT = 39.37;
   

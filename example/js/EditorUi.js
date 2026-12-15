@@ -64,7 +64,7 @@ import {
 } from './EditorUiContext.js';
 import { toggleFirstPerson } from './FirstPersonController.js';
 import { getActiveMaterialDisplayName, getActiveMaterialArrayDisplayName } from './MaterialManager.js';
-import { getRoomVertices, MaterialResolver, resolveMaterialAssetDescriptor } from '../../src/index.js';
+import { getRoomVertices, MaterialResolver, resolveMaterialAssetDescriptor, Topology } from '../../src/index.js';
 import { startFurniturePlacement } from './FurniturePlacementController.js';
 
 let lastActiveRoomId = null;
@@ -1234,6 +1234,8 @@ export function placeFurnitureAt(type, x, z, placementHint = null) {
     elevation = Number(testMap.getProjectMetadata().wallHeight || 2.8) - itemHeight;
   } else if (definition.placeType === 'wall' && (type.includes('curtain') || type.includes('blind'))) {
     elevation = 0;
+  } else if (definition.placeType !== 'wall' && definition.defaultElevation !== undefined) {
+    elevation = definition.defaultElevation;
   }
   const item = entityManager.addItem(type, x, z, {
     elevation,
@@ -1258,12 +1260,15 @@ export function initUiEventListeners() {
     let z = initialPoint.z;
     let elevation = undefined;
     let rotation = undefined;
+    let headHostId = undefined;
     if (definition.placeType === 'ceiling') {
       const ceilingHeight = testMap.getSnapshot().wallHeight || 2.8;
       const itemHeight = definition.unit === 'm' ? (definition.defaultSize.height || 0) : (definition.defaultSize.height || 0) / INCHES_PER_UNIT;
       elevation = ceilingHeight - itemHeight;
     } else if (definition.placeType === 'wall' && (definition.type.includes('curtain') || definition.type.includes('blind'))) {
       elevation = 0;
+    } else if (definition.placeType !== 'wall' && definition.defaultElevation !== undefined) {
+      elevation = definition.defaultElevation;
     } else if (canPlaceOnTable({ x, z, floorId: testMap.getCurrentFloorId(), width: definition.defaultSize.width, depth: definition.defaultSize.depth }, definition)) {
       // 检查当前选中的物品是否是多层架子柜
       const selectedItem = selection.selectedItemId ? testMap.getEntity('item', selection.selectedItemId) : null;
@@ -1272,7 +1277,9 @@ export function initUiEventListeners() {
       
       const isShelfSelected = selectedItem && selectedDef && supportedTypes.includes(selectedDef.type);
       const isMannequinSelected = selectedItem && selectedDef && selectedDef.type.includes('clothing_mannequin');
-      const isAddingClothing = definition.type.startsWith('clothing_') && !definition.type.includes('mannequin') && definition.type !== 'clothes_hanger' && definition.type !== 'drying_rod' && definition.type !== 'x_drying_rack';
+      const isHeadHostSelected = selectedItem && selectedDef && Topology.isHeadHostDefinition(selectedDef);
+      const isAddingHeadItem = Topology.canSnapToHeadHost(definition.type, (t) => testMap.getFurnitureDefinition(t));
+      const isAddingClothing = definition.type.startsWith('clothing_') && !definition.type.includes('mannequin') && definition.type !== 'clothing_hook';
       
       if (isShelfSelected) {
         x = selectedItem.x;
@@ -1288,6 +1295,19 @@ export function initUiEventListeners() {
           elevation = Number(worldY.toFixed(3));
         } else {
           elevation = selectedItem.elevation || 0;
+        }
+      } else if (isHeadHostSelected && isAddingHeadItem) {
+        const snappedHead = Topology.snapToHeadHost(
+          { type: definition.type, x: selectedItem.x, z: selectedItem.z, floorId: testMap.getCurrentFloorId() },
+          selectedItem,
+          (t) => testMap.getFurnitureDefinition(t)
+        );
+        if (snappedHead) {
+          x = snappedHead.x;
+          z = snappedHead.z;
+          elevation = snappedHead.elevation;
+          rotation = snappedHead.rotation;
+          headHostId = selectedItem.id;
         }
       } else if (isMannequinSelected && isAddingClothing) {
         x = selectedItem.x;
@@ -1355,6 +1375,7 @@ export function initUiEventListeners() {
     const item = entityManager.addItem(type, x, z, {
       elevation,
       rotation,
+      ...(headHostId ? { headHostId } : {}),
       roomId: room?.id,
       floorId: testMap.getCurrentFloorId()
     });

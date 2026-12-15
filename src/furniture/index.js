@@ -277,10 +277,17 @@ export const FURNITURE_EXTRA_CATEGORIES = Object.freeze({
   scented_candle: ['bedroom'],
   tissue_box: ['bedroom', 'bathroom'],
 
-  // 服饰 -> 储物/户外
+  // 服饰 -> 储物/户外/装饰
   clothes_hanger: ['storage'],
+  pants_hanger: ['storage'],
+  sock_clip_rack: ['storage', 'outdoor'],
+  clothing_hook: ['storage'],
   drying_rod: ['storage', 'outdoor'],
   x_drying_rack: ['storage', 'outdoor'],
+  ceiling_drying_rod: ['storage', 'outdoor'],
+  single_bar_drying_rod: ['storage', 'outdoor', 'bathroom'],
+  clothesline: ['storage', 'outdoor'],
+  wig_head_stand: ['decor'],
 
   // 布艺 -> 坐具/卧室/装饰
   cushion: ['seating', 'bedroom', 'decor'],
@@ -324,6 +331,11 @@ function resolveFurnitureCategories(item, primaryCategory) {
   if (primaryCategory === 'textiles' && item.type !== 'cushion') {
     addCategory('decor');
     addCategory('bedroom');
+  }
+
+  // 所有发饰同时归入“装饰”分类，方便在饰品/摆件区检索
+  if (item.isHairAccessory === true) {
+    addCategory('decor');
   }
 
   return result;

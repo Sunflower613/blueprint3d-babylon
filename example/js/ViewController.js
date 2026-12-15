@@ -229,6 +229,24 @@ export function snapWorldPointForFurniture(type, x, z) {
     }
   }
 
+  if (Topology.canSnapToHeadHost(type, (t) => Context.testMap.getFurnitureDefinition(t))) {
+    const floorId = Context.testMap.getCurrentFloorId();
+    const allItems = Context.testMap.getEntities('item') || [];
+    const getDef = (t) => Context.testMap.getFurnitureDefinition(t);
+    const hostNearby = Topology.findHeadHostNearby({ ...item, x, z, floorId, id: null }, allItems, floorId, getDef);
+    if (hostNearby) {
+      const snappedHead = Topology.snapToHeadHost({ ...item, x, z, floorId, id: null }, hostNearby, getDef);
+      if (snappedHead) {
+        return {
+          x: snappedHead.x,
+          z: snappedHead.z,
+          rotation: snappedHead.rotation,
+          elevation: snappedHead.elevation
+        };
+      }
+    }
+  }
+
   if (!Context.snapEnabled || !Context.snapSize) {
     return { x: Number(x.toFixed(3)), z: Number(z.toFixed(3)) };
   }

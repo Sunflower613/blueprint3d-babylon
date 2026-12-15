@@ -449,3 +449,330 @@ test('多分类重构：厨房家电自动归入家电分类，跨属性家具�
     assert.equal(furnitureMatchesCategory(def, 'all'), true);
   }
 });
+
+
+test('新增 47 件服饰家具（晾晒收纳/头模/20款假发/20款发饰）均已正确注册、多分类并可完整构建 3D 网格', () => {
+  const dryingAndTools = [
+    'ceiling_drying_rod',
+    'single_bar_drying_rod',
+    'clothesline',
+    'clothing_hook',
+    'pants_hanger',
+    'sock_clip_rack',
+    'wig_head_stand'
+  ];
+  const wigs = [
+    'wig_long_straight_bangs',
+    'wig_long_straight_parted',
+    'wig_long_wavy_air_bangs',
+    'wig_long_curly_side_bangs',
+    'wig_short_bob_bangs',
+    'wig_short_pixie',
+    'wig_short_curly_bob',
+    'wig_medium_layered',
+    'wig_high_ponytail',
+    'wig_low_ponytail',
+    'wig_curly_ponytail',
+    'wig_twin_tails_straight',
+    'wig_twin_tails_curly',
+    'wig_twin_tails_short',
+    'wig_single_braid',
+    'wig_twin_braids',
+    'wig_twin_buns',
+    'wig_half_up_wavy',
+    'wig_hime_cut',
+    'wig_wolf_cut'
+  ];
+  const accessories = [
+    'hair_acc_bow_ribbon',
+    'hair_acc_velvet_bow',
+    'hair_acc_silk_flower',
+    'hair_acc_camellia',
+    'hair_acc_hairpin_jade',
+    'hair_acc_hairpin_wood',
+    'hair_acc_hairpin_tassel',
+    'hair_acc_bb_clip',
+    'hair_acc_pearl_clip',
+    'hair_acc_claw_clip',
+    'hair_acc_headband_plain',
+    'hair_acc_headband_pearl',
+    'hair_acc_cat_ears',
+    'hair_acc_lolita_kc',
+    'hair_acc_lolita_headdress',
+    'hair_acc_bonnet',
+    'hair_acc_mini_top_hat',
+    'hair_acc_mini_crown',
+    'hair_acc_scrunchie',
+    'hair_acc_veil_clip'
+  ];
+
+  assert.equal(wigs.length, 20, '应包含 20 款假发');
+  assert.equal(accessories.length, 20, '应包含 20 款发饰');
+  const allNewClothing = [...dryingAndTools, ...wigs, ...accessories];
+  assert.equal(allNewClothing.length, 47, '本次应新增 47 件服饰类家具');
+
+  const engine = new BABYLON.NullEngine();
+  const scene = new BABYLON.Scene(engine);
+  const registry = createTestRegistry(scene);
+
+  for (const type of allNewClothing) {
+    const def = FURNITURE_DEFINITIONS[type];
+    assert.ok(def, `应注册服饰定义: ${type}`);
+    assert.equal(def.category, 'clothing', `${type} 主分类应为 clothing`);
+    assert.ok(FURNITURE_LIST.some((item) => item.type === type), `${type} 应在 FURNITURE_LIST 中`);
+
+    if (wigs.includes(type)) {
+      assert.equal(def.isWig, true, `${type} 应标记 isWig`);
+      assert.equal(typeof def.getHeadAnchor, 'function', `${type} 应提供头部锚点`);
+    }
+    if (accessories.includes(type)) {
+      assert.equal(def.isHairAccessory, true, `${type} 应标记 isHairAccessory`);
+      assert.equal(furnitureMatchesCategory(def, 'decor'), true, `${type} 发饰应同时出现在装饰分类中`);
+    }
+
+    const node = new BABYLON.TransformNode(`node_${type}`, scene);
+    def.build(registry, { id: `test_${type}`, colors: {}, materials: {} }, node, def.defaultSize);
+    const meshes = node.getChildMeshes();
+    assert.ok(meshes.length > 0, `${type} 应构建出至少一个 3D 网格`);
+
+    const builtIds = new Set(meshes.map((mesh) => mesh.metadata?.blueprintFurnitureComponentId));
+    for (const comp of def.components) {
+      assert.ok(builtIds.has(comp.id), `${type} 的组件 ${comp.id} 应被实际构建`);
+    }
+    node.dispose(false, true);
+  }
+
+  scene.dispose();
+  engine.dispose();
+});
+
+test('精修后的已有服饰（棒球帽/毛线帽/百褶裙/连衣裙/裤装/鞋靴）具备更丰富的多网格造型且保留所有组件 ID', () => {
+  const refinedTypes = [
+    'clothing_baseball_cap',
+    'clothing_beanie',
+    'clothing_pleated_skirt',
+    'clothing_lolita_dress',
+    'clothing_jeans',
+    'clothing_cargo_pants',
+    'clothing_high_heels',
+    'clothing_fedora',
+    'clothing_beret',
+    'clothing_coat',
+    'clothing_cheongsam',
+    'clothing_evening_gown',
+    'clothing_hoodie',
+    'clothing_sneakers'
+  ];
+
+  const engine = new BABYLON.NullEngine();
+  const scene = new BABYLON.Scene(engine);
+  const registry = createTestRegistry(scene);
+
+  for (const type of refinedTypes) {
+    const def = FURNITURE_DEFINITIONS[type];
+    assert.ok(def, `应存在已有服饰: ${type}`);
+    const node = new BABYLON.TransformNode(`refined_${type}`, scene);
+    def.build(registry, { id: `test_${type}`, colors: {}, materials: {} }, node, def.defaultSize);
+    const meshes = node.getChildMeshes();
+    const totalVertices = meshes.reduce((sum, m) => sum + (m.getTotalVertices?.() || 0), 0);
+    assert.ok(meshes.length >= 2 && totalVertices >= 200, `${type} 精修后应包含精细多网格/曲面细节（网格 ${meshes.length}，顶点 ${totalVertices}）`);
+
+    const builtIds = new Set(meshes.map((mesh) => mesh.metadata?.blueprintFurnitureComponentId));
+    for (const comp of def.components) {
+      assert.ok(builtIds.has(comp.id), `${type} 必须完整保留组件 ID: ${comp.id}`);
+    }
+    node.dispose(false, true);
+  }
+
+  scene.dispose();
+  engine.dispose();
+});
+
+test('挂顶晾衣杆、单棍晾衣杆与晾衣绳支持吸附衣物、裤架、袜夹和挂钩，并支持移动随动', () => {
+  const ceilingRod = {
+    id: 'ceil-rod-1',
+    type: 'ceiling_drying_rod',
+    floorId: 'floor-1',
+    x: 0,
+    z: 0,
+    elevation: 2.0,
+    rotation: 0,
+    scale: 1
+  };
+  const clothesline = {
+    id: 'line-1',
+    type: 'clothesline',
+    floorId: 'floor-1',
+    x: 4,
+    z: 0,
+    elevation: 1.65,
+    rotation: 0,
+    scale: 1
+  };
+  const pantsHanger = {
+    id: 'pants-hanger-1',
+    type: 'pants_hanger',
+    floorId: 'floor-1',
+    x: -2,
+    z: -2,
+    elevation: 0,
+    rotation: 0,
+    scale: 1
+  };
+  const sockRack = {
+    id: 'sock-rack-1',
+    type: 'sock_clip_rack',
+    floorId: 'floor-1',
+    x: -2,
+    z: -1,
+    elevation: 0,
+    rotation: 0,
+    scale: 1
+  };
+  const hook = {
+    id: 'hook-1',
+    type: 'clothing_hook',
+    floorId: 'floor-1',
+    x: 3,
+    z: -2,
+    elevation: 0,
+    rotation: 0,
+    scale: 1
+  };
+  const skirt = {
+    id: 'skirt-1',
+    type: 'clothing_pleated_skirt',
+    floorId: 'floor-1',
+    x: 3,
+    z: -1,
+    elevation: 0,
+    rotation: 0,
+    scale: 1
+  };
+
+  const { manager, entities } = createEntityManagerFixture([
+    ceilingRod,
+    clothesline,
+    pantsHanger,
+    sockRack,
+    hook,
+    skirt
+  ]);
+
+  // 1. 裤架与袜夹吸附到挂顶晾衣杆
+  manager.moveItemTo(pantsHanger.id, 0.25, 0.14, true);
+  assert.equal(pantsHanger.hangingRodId, ceilingRod.id, '裤架应吸附到挂顶晾衣杆');
+  assert.ok(pantsHanger.elevation > 1.5, '裤架应挂在高处晾衣杆上');
+
+  manager.moveItemTo(sockRack.id, -0.3, -0.14, true);
+  assert.equal(sockRack.hangingRodId, ceilingRod.id, '袜夹应吸附到挂顶晾衣杆');
+
+  // 2. 挂钩与衣物吸附到晾衣绳
+  manager.moveItemTo(hook.id, 4.3, 0.05, true);
+  assert.equal(hook.hangingRodId, clothesline.id, '挂钩应吸附到晾衣绳');
+
+  manager.moveItemTo(skirt.id, 3.8, 0.04, true);
+  assert.equal(skirt.hangingRodId, clothesline.id, '百褶裙应吸附到晾衣绳');
+  assert.ok(skirt.attachedHangerId, '晾衣绳吸附衣物时应自动生成并绑定衣架');
+  assert.ok(entities.get(skirt.attachedHangerId), '自动生成的衣架应存在于场景中');
+
+  // 3. 移动晾衣绳时，挂钩、衣物与自动衣架一并随动
+  const prevHookX = hook.x;
+  const prevSkirtX = skirt.x;
+  manager.moveItemTo(clothesline.id, 4.5, 0.2, true);
+  assert.ok(Math.abs(hook.x - (prevHookX + 0.5)) < 0.01, '移动晾衣绳时挂钩应同步跟随');
+  assert.ok(Math.abs(skirt.x - (prevSkirtX + 0.5)) < 0.01, '移动晾衣绳时衣物应同步跟随');
+});
+
+test('假发与发饰可自动吸附到头模、模特与假发，优先吸附同位假发，且宿主移动旋转时支持级联随动', () => {
+  const headStand = {
+    id: 'stand-1',
+    type: 'wig_head_stand',
+    floorId: 'floor-1',
+    x: 1,
+    z: 1,
+    elevation: 0.75,
+    rotation: 0,
+    scale: 1
+  };
+  const mannequin = {
+    id: 'mannequin-1',
+    type: 'clothing_mannequin_female',
+    floorId: 'floor-1',
+    x: 3,
+    z: 1,
+    elevation: 0,
+    rotation: 0,
+    scale: 1
+  };
+  const wig = {
+    id: 'wig-1',
+    type: 'wig_twin_tails_curly',
+    floorId: 'floor-1',
+    x: 0,
+    z: 0,
+    elevation: 0,
+    rotation: 0,
+    scale: 1
+  };
+  const bonnet = {
+    id: 'bonnet-1',
+    type: 'hair_acc_bonnet',
+    floorId: 'floor-1',
+    x: 0,
+    z: -1,
+    elevation: 0,
+    rotation: 0,
+    scale: 1
+  };
+  const hairpin = {
+    id: 'hairpin-1',
+    type: 'hair_acc_hairpin_jade',
+    floorId: 'floor-1',
+    x: 2.5,
+    z: 0,
+    elevation: 0,
+    rotation: 0,
+    scale: 1
+  };
+
+  const { manager } = createEntityManagerFixture([headStand, mannequin, wig, bonnet, hairpin]);
+
+  // 1. 假发自动吸附到头模上
+  manager.moveItemTo(wig.id, 1.08, 1.05, true);
+  assert.equal(wig.headHostId, headStand.id, '假发应吸附到头模');
+  assert.ok(Math.abs(wig.x - headStand.x) < 0.01, '假发应与头模中心 X 对齐');
+  assert.ok(Math.abs(wig.z - headStand.z) < 0.01, '假发应与头模中心 Z 对齐');
+  const standAnchor = Topology.getHeadAnchorWorld(headStand, (t) => FURNITURE_DEFINITIONS[t]);
+  const wigAnchor = Topology.getHeadAnchorWorld(wig, (t) => FURNITURE_DEFINITIONS[t]);
+  assert.ok(
+    Math.abs(wigAnchor.centerY - standAnchor.centerY) < 0.01,
+    '假发的头部中心应与头模头部中心精准对齐'
+  );
+  assert.equal(isItemSnappedToBookshelfOrMannequin(wig, [headStand, wig]), true);
+
+  // 2. 波奈特发饰靠近已戴假发的头模时，应优先吸附到假发上
+  manager.moveItemTo(bonnet.id, 1.06, 1.04, true);
+  assert.equal(bonnet.headHostId, wig.id, '头模已戴假发时，发饰应优先吸附到假发');
+  assert.ok(bonnet.elevation >= wig.elevation + 0.1, '发饰应落位在假发头顶');
+
+  // 3. 步摇发簪靠近女装模特头部时，自动吸附到模特头顶
+  manager.moveItemTo(hairpin.id, 3.05, 1.02, true);
+  assert.equal(hairpin.headHostId, mannequin.id, '发饰应能直接吸附到模特头上');
+  assert.ok(hairpin.elevation > 1.4, '发饰应抬升到模特头顶高度');
+
+  // 4. 移动并旋转头模，假发与波奈特发饰应级联同步随动
+  manager.moveItemTo(headStand.id, 1.8, 1.5, true);
+  assert.ok(Math.abs(wig.x - 1.8) < 0.01 && Math.abs(wig.z - 1.5) < 0.01, '移动头模时假发应同步跟随');
+  assert.ok(Math.abs(bonnet.x - 1.8) < 0.05 && Math.abs(bonnet.z - 1.5) < 0.05, '移动头模时假发上的发饰应级联跟随');
+
+  manager.updateItemRotation(headStand.id, 90);
+  assert.ok(Math.abs(wig.rotation - Math.PI / 2) < 0.02, '旋转头模时假发应跟随旋转');
+  assert.ok(Math.abs(bonnet.rotation - Math.PI / 2) < 0.02, '旋转头模时发饰应级联跟随旋转');
+
+  const prevWigElev = wig.elevation;
+  const prevBonnetElev = bonnet.elevation;
+  manager.adjustItemElevation(headStand.id, 0.2);
+  assert.ok(Math.abs(wig.elevation - (prevWigElev + 0.2)) < 0.01, '升降头模时假发应跟随升降');
+  assert.ok(Math.abs(bonnet.elevation - (prevBonnetElev + 0.2)) < 0.01, '升降头模时发饰应级联跟随升降');
+});

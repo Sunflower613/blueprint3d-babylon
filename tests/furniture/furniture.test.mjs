@@ -54,7 +54,7 @@ test('validates custom furniture structures', () => {
 
 test('contains clothing furniture in list', () => {
   const clothingItems = FURNITURE_LIST.filter((item) => item.category === 'clothing');
-  assert.equal(clothingItems.length, 56, 'Should contain exactly 56 clothing items');
+  assert.equal(clothingItems.length, 103, 'Should contain exactly 103 clothing items');
 
   const clothingCategory = FURNITURE_CATEGORIES.find((cat) => cat.id === 'clothing');
   assert.ok(clothingCategory, 'Clothing category should exist');
@@ -67,6 +67,15 @@ test('contains clothing furniture in list', () => {
   assert.ok(types.includes('clothes_hanger'));
   assert.ok(types.includes('drying_rod'));
   assert.ok(types.includes('x_drying_rack'));
+  assert.ok(types.includes('ceiling_drying_rod'));
+  assert.ok(types.includes('single_bar_drying_rod'));
+  assert.ok(types.includes('clothesline'));
+  assert.ok(types.includes('clothing_hook'));
+  assert.ok(types.includes('pants_hanger'));
+  assert.ok(types.includes('sock_clip_rack'));
+  assert.ok(types.includes('wig_head_stand'));
+  assert.ok(types.includes('wig_long_straight_bangs'));
+  assert.ok(types.includes('hair_acc_bonnet'));
 
   for (const item of clothingItems) {
     assert.ok(item.type);

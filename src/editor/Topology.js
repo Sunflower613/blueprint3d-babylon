@@ -1256,7 +1256,7 @@ export function isHangingRodDefinition(definition) {
  * @returns {boolean}
  */
 export function isHangerType(type) {
-  return type === 'clothes_hanger';
+  return type === 'clothes_hanger' || type === 'pants_hanger' || type === 'sock_clip_rack' || type === 'clothing_hook';
 }
 
 /**
@@ -1410,7 +1410,8 @@ export function snapToHangingRod(item, rodItem, getFurnitureDefinition) {
 
   // 衣架与衣物旋转 +90°，垂直悬挂在沿局部 X 轴延伸的横杆上，挂钩正好扣住横杆
   const hangRotation = angle + Math.PI / 2;
-  const hangerDef = getFurnitureDefinition('clothes_hanger');
+  const targetHangerType = isHangerType(item.type) ? item.type : 'clothes_hanger';
+  const hangerDef = getFurnitureDefinition(targetHangerType);
   const hangerSize = getItemSizeInMetres(
     isHangerType(item.type) ? item : { type: 'clothes_hanger', scale: 1 },
     hangerDef
@@ -1497,4 +1498,239 @@ export function getItemsOnHangingRod(rodItem, items, getFurnitureDefinition) {
   }
 
   return result;
+}
+
+// ==================== 假发、头模与发饰头部自动吸附拓扑 ====================
+
+export function isWigType(type, getFurnitureDefinition) {
+  if (!type || typeof type !== 'string') return false;
+  if (type === 'wig_head_stand') return false;
+  if (type.startsWith('wig_')) return true;
+  return !!getFurnitureDefinition?.(type)?.isWig;
+}
+
+export function isHairAccessoryType(type, getFurnitureDefinition) {
+  if (!type || typeof type !== 'string') return false;
+  if (type.startsWith('hair_acc_')) return true;
+  return !!getFurnitureDefinition?.(type)?.isHairAccessory;
+}
+
+export function isHeadStandType(type, getFurnitureDefinition) {
+  if (!type || typeof type !== 'string') return false;
+  if (type === 'wig_head_stand') return true;
+  return !!getFurnitureDefinition?.(type)?.isHeadStand;
+}
+
+export function isHeadHostDefinition(definition) {
+  if (!definition) return false;
+  if (definition.isHeadStand === true || definition.isWig === true) return true;
+  if (typeof definition.getHeadAnchor === 'function') return true;
+  const type = definition.type || '';
+  return type === 'mannequin' || type.includes('clothing_mannequin');
+}
+
+export function canSnapToHeadHost(type, getFurnitureDefinition) {
+  return isWigType(type, getFurnitureDefinition) || isHairAccessoryType(type, getFurnitureDefinition);
+}
+
+/**
+ * 获取头部宿主（假发、头模、服饰模特、木偶）的头部中心世界坐标与半径
+ */
+export function getHeadAnchorWorld(hostItem, getFurnitureDefinition) {
+  if (!hostItem || !getFurnitureDefinition) return null;
+  const def = getFurnitureDefinition(hostItem.type);
+  if (!isHeadHostDefinition(def)) return null;
+
+  const size = getItemSizeInMetres(hostItem, def);
+  const scale = Number(hostItem.scale || 1);
+  let anchor = null;
+
+  if (typeof def.getHeadAnchor === 'function') {
+    anchor = def.getHeadAnchor(size);
+  } else if (def.type === 'mannequin') {
+    const pose = hostItem.pose || 'stand';
+    const headY = (pose === 'sit' ? 0.71 : (pose === 'lie' ? 0.1 : 1.55)) * scale;
+    const headZ = (pose === 'lie' ? 0.11 : 0) * scale;
+    const r = 0.11 * scale;
+    anchor = { centerY: headY, centerZ: headZ, radiusX: r, radiusY: r, radiusZ: r };
+  } else if ((def.type || '').includes('clothing_mannequin')) {
+    const isChild = def.type.includes('child');
+    const headD = isChild ? size.width * 0.5 : size.width * 0.4;
+    anchor = {
+      centerY: size.height * 0.92 + headD / 2,
+      centerZ: 0,
+      radiusX: headD * 0.5,
+      radiusY: headD * 0.52,
+      radiusZ: headD * 0.5
+    };
+  }
+
+  if (!anchor) return null;
+
+  const angle = Number(hostItem.rotation || 0);
+  const worldPos = localToWorldXZ(0, Number(anchor.centerZ || 0), hostItem.x, hostItem.z, angle);
+  return {
+    x: worldPos.x,
+    z: worldPos.z,
+    centerY: Number(hostItem.elevation || 0) + Number(anchor.centerY || 0),
+    radiusX: Number(anchor.radiusX || 0.095),
+    radiusY: Number(anchor.radiusY || 0.1),
+    radiusZ: Number(anchor.radiusZ || 0.095),
+    rotation: angle
+  };
+}
+
+/**
+ * 寻找距离发饰或假发最近的头部宿主（假发/头模/模特）
+ * 发饰优先吸附到同位置的假发，其次头模或模特；假发只吸附到头模或模特（不叠套其他假发）。
+ */
+export function findHeadHostNearby(item, items, currentFloorId, getFurnitureDefinition) {
+  if (!item || !canSnapToHeadHost(item.type, getFurnitureDefinition)) return null;
+  const itemIsAccessory = isHairAccessoryType(item.type, getFurnitureDefinition);
+  const itemIsWig = isWigType(item.type, getFurnitureDefinition);
+  const allItems = items || [];
+  const itemFloorId = item.floorId || currentFloorId;
+  const maxDist = 0.36;
+
+  let bestHost = null;
+  let bestScore = Infinity;
+
+  for (const other of allItems) {
+    if (!other || other.id === item.id) continue;
+    if (other.floorId && itemFloorId && other.floorId !== itemFloorId) continue;
+
+    const otherDef = getFurnitureDefinition(other.type);
+    if (!isHeadHostDefinition(otherDef)) continue;
+
+    // 假发只能吸附在头模或模特上，不能吸附到另一顶假发
+    if (itemIsWig && otherDef.isWig === true) continue;
+
+    const anchor = getHeadAnchorWorld(other, getFurnitureDefinition);
+    if (!anchor) continue;
+
+    const dist = Math.hypot((item.x || 0) - anchor.x, (item.z || 0) - anchor.z);
+    if (dist > maxDist) continue;
+
+    // 发饰优先匹配假发（给假发加 0.08m 优先权，让戴在头模上的假发优先承接发饰）
+    const priorityBonus = itemIsAccessory && otherDef.isWig === true ? -0.08 : 0;
+    const score = dist + priorityBonus;
+    if (score < bestScore) {
+      bestScore = score;
+      bestHost = other;
+    }
+  }
+
+  return bestHost;
+}
+
+/**
+ * 计算假发或发饰吸附到目标头部宿主后的精确世界姿态
+ */
+export function snapToHeadHost(item, hostItem, getFurnitureDefinition) {
+  if (!item || !hostItem || !getFurnitureDefinition) return null;
+  const anchor = getHeadAnchorWorld(hostItem, getFurnitureDefinition);
+  if (!anchor) return null;
+
+  const itemDef = getFurnitureDefinition(item.type);
+  if (!itemDef) return null;
+  const itemSize = getItemSizeInMetres(item, itemDef);
+
+  // 1. 假发吸附到头模或模特头部
+  if (isWigType(item.type, getFurnitureDefinition)) {
+    const wigLocalAnchor = typeof itemDef.getHeadAnchor === 'function'
+      ? itemDef.getHeadAnchor(itemSize)
+      : { centerY: itemSize.height * 0.72 };
+    const elevation = Math.max(0, anchor.centerY - Number(wigLocalAnchor.centerY || 0));
+    return {
+      x: Number(anchor.x.toFixed(3)),
+      z: Number(anchor.z.toFixed(3)),
+      elevation: Number(elevation.toFixed(3)),
+      rotation: Number(anchor.rotation.toFixed(4)),
+      headHostId: hostItem.id
+    };
+  }
+
+  // 2. 发饰吸附到假发 / 头模 / 模特头部
+  if (isHairAccessoryType(item.type, getFurnitureDefinition)) {
+    const mount = itemDef.accessoryMount || 'top';
+    let localX = 0;
+    let localZ = 0;
+    let elevation = anchor.centerY + anchor.radiusY;
+    let rotation = anchor.rotation;
+
+    if (mount === 'band') {
+      localX = 0;
+      localZ = anchor.radiusZ * 0.08;
+      elevation = anchor.centerY + anchor.radiusY - itemSize.height * 0.62;
+      rotation = anchor.rotation;
+    } else if (mount === 'side') {
+      localX = anchor.radiusX * 0.9;
+      localZ = anchor.radiusZ * 0.32;
+      elevation = anchor.centerY + anchor.radiusY * 0.4 - itemSize.height * 0.5;
+      rotation = anchor.rotation + Math.PI / 2 - 0.28;
+    } else if (mount === 'back') {
+      localX = 0;
+      localZ = -(anchor.radiusZ * 0.92 + Math.min(0.03, itemSize.depth * 0.35));
+      elevation = anchor.centerY + anchor.radiusY * 0.14 - itemSize.height * 0.52;
+      rotation = anchor.rotation + Math.PI;
+    } else {
+      // 'top'：波奈特、迷你小礼帽、迷你皇冠、Lolita矩形头饰
+      localX = 0;
+      localZ = 0;
+      const sinkRatio = itemDef.type === 'hair_acc_bonnet' ? 0.44 : 0.1;
+      elevation = anchor.centerY + anchor.radiusY - itemSize.height * sinkRatio;
+      rotation = anchor.rotation;
+    }
+
+    const worldPos = localToWorldXZ(localX, localZ, anchor.x, anchor.z, anchor.rotation);
+    return {
+      x: Number(worldPos.x.toFixed(3)),
+      z: Number(worldPos.z.toFixed(3)),
+      elevation: Number(Math.max(0, elevation).toFixed(3)),
+      rotation: Number(rotation.toFixed(4)),
+      headHostId: hostItem.id
+    };
+  }
+
+  return null;
+}
+
+/**
+ * 找出佩戴在指定头部宿主（头模、假发、模特）上的所有假发与发饰（支持头模 -> 假发 -> 发饰级联随动）
+ */
+export function getItemsOnHeadHost(hostItem, items, getFurnitureDefinition) {
+  if (!hostItem || !getFurnitureDefinition) return [];
+  const allItems = items || [];
+  const visited = new Set([hostItem.id]);
+  const collected = [];
+
+  const collectDirectChildren = (currentHost) => {
+    const anchor = getHeadAnchorWorld(currentHost, getFurnitureDefinition);
+    for (const candidate of allItems) {
+      if (!candidate || visited.has(candidate.id)) continue;
+      if (currentHost.floorId && candidate.floorId && candidate.floorId !== currentHost.floorId) continue;
+      if (!canSnapToHeadHost(candidate.type, getFurnitureDefinition)) continue;
+
+      let attached = candidate.headHostId === currentHost.id;
+      if (!attached && anchor) {
+        const dist = Math.hypot((candidate.x || 0) - anchor.x, (candidate.z || 0) - anchor.z);
+        const dy = Math.abs((candidate.elevation || 0) - anchor.centerY);
+        if (dist <= Math.max(anchor.radiusX, anchor.radiusZ) + 0.14 && dy <= 0.65) {
+          attached = true;
+        }
+      }
+
+      if (attached) {
+        visited.add(candidate.id);
+        collected.push(candidate);
+        // 若子级本身是假发，继续递归收集戴在假发上的发饰
+        if (isWigType(candidate.type, getFurnitureDefinition)) {
+          collectDirectChildren(candidate);
+        }
+      }
+    }
+  };
+
+  collectDirectChildren(hostItem);
+  return collected;
 }

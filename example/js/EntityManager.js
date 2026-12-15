@@ -3,17 +3,23 @@ const {
   getItemsOnBookshelf,
   getItemsOnTable,
   getItemsOnHangingRod,
+  getItemsOnHeadHost,
   getItemSizeInMetres,
   isBigBedroomItem,
   isBigKitchenBathItem,
   isTabletopSurfaceDefinition,
   isHangingRodDefinition,
+  isHeadHostDefinition,
   isHangerType,
   isHangableClothingType,
   canSnapToHangingRod,
   findHangingRodNearby,
   snapToHangingRod,
   getHangingRodRails,
+  canSnapToHeadHost,
+  findHeadHostNearby,
+  snapToHeadHost,
+  getHeadAnchorWorld,
   calculateSnappedPosition,
   snapToGridSegmentCenter
 } = Topology;
@@ -223,6 +229,7 @@ export class EntityManager {
     let patch = {};
     let snappedHangingRod = null;
     let rodSnapResult = null;
+    let snappedHeadHost = null;
 
     if (definition.placeType === 'wall') {
       // 挂墙物体逻辑（例如壁灯、窗帘）
@@ -391,7 +398,40 @@ export class EntityManager {
           patch.attachedHangerId = null;
         }
       }
-      if (!snappedHangingRod && this.opts.canPlaceOnTable(item, definition)) {
+      if (!snappedHangingRod && canSnapToHeadHost(item.type, (t) => this.opts.testMap.getFurnitureDefinition(t))) {
+        const allItems = this.opts.testMap.getEntities('item') || [];
+        const currentFloorId = item.floorId || this.opts.testMap.getCurrentFloorId?.();
+        const getDef = (t) => this.opts.testMap.getFurnitureDefinition(t);
+        const headHostNearby = findHeadHostNearby(
+          { ...item, x: snapped.x, z: snapped.z, floorId: currentFloorId },
+          allItems,
+          currentFloorId,
+          getDef
+        );
+        if (headHostNearby) {
+          const headSnap = snapToHeadHost(
+            { ...item, x: snapped.x, z: snapped.z, floorId: currentFloorId },
+            headHostNearby,
+            getDef
+          );
+          if (headSnap) {
+            snappedHeadHost = headHostNearby;
+            if (isFinished) {
+              patch.x = headSnap.x;
+              patch.z = headSnap.z;
+              patch.elevation = headSnap.elevation;
+              patch.rotation = headSnap.rotation;
+              patch.headHostId = headHostNearby.id;
+            } else {
+              patch.elevation = headSnap.elevation;
+              patch.rotation = headSnap.rotation;
+            }
+          }
+        } else if (isFinished && item.headHostId) {
+          patch.headHostId = null;
+        }
+      }
+      if (!snappedHangingRod && !snappedHeadHost && this.opts.canPlaceOnTable(item, definition)) {
         if (isFinished) {
           // 移动完毕：触发搁板/桌面磁吸定位
           const bookshelfBelow = this.opts.findBookshelfNearby ? this.opts.findBookshelfNearby(item) : null;
@@ -481,7 +521,7 @@ export class EntityManager {
       patch.roomId = room.id;
     } else {
       patch.roomId = null;
-      if (definition.placeType !== 'wall' && definition.placeType !== 'ceiling' && !snappedHangingRod) {
+      if (definition.placeType !== 'wall' && definition.placeType !== 'ceiling' && !snappedHangingRod && !snappedHeadHost && definition.defaultElevation === undefined) {
         patch.elevation = 0;
       }
     }
@@ -696,7 +736,9 @@ export class EntityManager {
     this.opts.pushHistory();
     const currentDegrees = Math.round(((item.rotation || 0) * 180 / Math.PI + 360) % 360);
     const nextDegrees = (currentDegrees + 90) % 360;
+    const beforeState = captureBeforeState(item);
     this.opts.testMap.executeCommand('updateItem', { itemId, patch: { rotation: nextDegrees * Math.PI / 180 } });
+    this.updateChildrenOnBookshelf({ ...item, rotation: nextDegrees * Math.PI / 180 }, beforeState);
     if (this.selectedItemId === itemId) {
       this.opts.updateEditor();
     }
@@ -1149,7 +1191,8 @@ export class EntityManager {
     const isTable = isTabletopSurfaceDefinition(definition);
     const isHangingRod = isHangingRodDefinition(definition);
     const isHanger = isHangerType(definition.type);
-    if (!supportedTypes.includes(definition.type) && !isMannequin && !isTable && !isHangingRod && !isHanger) return;
+    const isHeadHost = isHeadHostDefinition(definition);
+    if (!supportedTypes.includes(definition.type) && !isMannequin && !isTable && !isHangingRod && !isHanger && !isHeadHost) return;
     
     const dx = bookshelf.x - beforeState.x;
     const dz = bookshelf.z - beforeState.z;
@@ -1173,6 +1216,13 @@ export class EntityManager {
       const newRails = getHangingRodRails(bookshelf, getDef);
       if (oldRails.length > 0 && newRails.length > 0) {
         deEffective = newRails[0].worldY - oldRails[0].worldY;
+      }
+    } else if (isHeadHost && !isMannequin) {
+      const getDef = (t) => this.opts.testMap.getFurnitureDefinition(t);
+      const oldAnchor = getHeadAnchorWorld(beforeState, getDef);
+      const newAnchor = getHeadAnchorWorld(bookshelf, getDef);
+      if (oldAnchor && newAnchor) {
+        deEffective = newAnchor.centerY - oldAnchor.centerY;
       }
     }
 
@@ -1221,6 +1271,21 @@ export class EntityManager {
           const modelElev = beforeState.elevation || 0;
           return itemElev >= modelElev && itemElev <= modelElev + modelH + (5.0 / INCHES_PER_UNIT);
         });
+        const headChildren = getItemsOnHeadHost(
+          beforeState,
+          this.opts.testMap.getEntities('item'),
+          (type) => this.opts.testMap.getFurnitureDefinition(type)
+        );
+        const seenIds = new Set(itemsOnShelf.map((c) => c.id));
+        headChildren.forEach((c) => {
+          if (!seenIds.has(c.id)) itemsOnShelf.push(c);
+        });
+      } else if (isHeadHost) {
+        itemsOnShelf = getItemsOnHeadHost(
+          beforeState,
+          this.opts.testMap.getEntities('item'),
+          (type) => this.opts.testMap.getFurnitureDefinition(type)
+        );
       } else if (isTable) {
         const queryTableState = {
           ...beforeState,
@@ -1262,8 +1327,9 @@ export class EntityManager {
       const cdx = childItem.x - cx;
       const cdz = childItem.z - cz;
       
-      const cos = isHangingRod ? Math.cos(oRot) : Math.cos(-oRot);
-      const sin = isHangingRod ? Math.sin(oRot) : Math.sin(-oRot);
+      const useBabylonInverse = isHangingRod || isHeadHost;
+      const cos = useBabylonInverse ? Math.cos(oRot) : Math.cos(-oRot);
+      const sin = useBabylonInverse ? Math.sin(oRot) : Math.sin(-oRot);
       const lx = cdx * cos - cdz * sin;
       const lz = cdx * sin + cdz * cos;
       
@@ -1312,6 +1378,9 @@ export class EntityManager {
     if (definition.placeType === 'wall' && resolvedExtraProps.elevation === undefined) {
       const wallHeight = Number(this.opts.testMap.getProjectMetadata().wallHeight || 2.8);
       resolvedExtraProps.elevation = defaultWallElevation(height, wallHeight, definition.defaultElevation ?? 0.85);
+    }
+    if (definition.placeType !== 'wall' && definition.placeType !== 'ceiling' && definition.defaultElevation !== undefined && resolvedExtraProps.elevation === undefined) {
+      resolvedExtraProps.elevation = definition.defaultElevation;
     }
     const item = this.opts.testMap.executeCommand('addItem', {
       type,

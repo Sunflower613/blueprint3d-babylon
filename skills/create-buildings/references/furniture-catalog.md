@@ -1,6 +1,6 @@
 # Blueprint3D 官方内置全量家具组件索引库 (Full Furniture Catalog)
 
-本文档由 `node skills/create-buildings/scripts/update-catalogs.mjs` 自动构建生成。包含当前代码库注册的 **100% 全量 (428 件) 家具组件词典**（支持多分类检索）。
+本文档由 `node skills/create-buildings/scripts/update-catalogs.mjs` 自动构建生成。包含当前代码库注册的 **100% 全量 (475 件) 家具组件词典**（支持多分类检索）。
 
 ---
 
@@ -456,11 +456,14 @@
 | `custom_sphere` | 球体 | `custom` | $1.00 \times 1.00 \times 1.00$ |
 | `custom_upright_triangle` | 竖立三角形 | `custom` | $1.00 \times 0.30 \times 1.00$ |
 
-## 17. 服饰与模特 (`clothing` - 共 56 件)
+## 17. 服饰与模特 (`clothing` - 共 103 件)
 
 | `type` 标识 | 中文名称 | 所属分类 | 默认尺寸 ($W \times D \times H$, 单位: 米) |
 | :--- | :--- | :--- | :--- |
+| `ceiling_drying_rod` | 挂顶晾衣杆 | `clothing`, `storage`, `outdoor` | $1.50 \times 0.48 \times 0.85$ |
 | `clothes_hanger` | 衣架 | `clothing`, `storage` | $0.42 \times 0.03 \times 0.22$ |
+| `clothesline` | 晾衣绳 | `clothing`, `storage`, `outdoor` | $1.80 \times 0.06 \times 0.14$ |
+| `clothing_hook` | 挂钩 | `clothing`, `storage` | $0.06 \times 0.02 \times 0.14$ |
 | `clothing_a_line_skirt` | A字裙 | `clothing` | $0.35 \times 0.30 \times 0.45$ |
 | `clothing_baseball_cap` | 棒球帽 | `clothing` | $0.30 \times 0.30 \times 0.15$ |
 | `clothing_beanie` | 毛线帽 | `clothing` | $0.25 \times 0.25 \times 0.18$ |
@@ -515,4 +518,48 @@
 | `clothing_trousers` | 西裤 | `clothing` | $0.35 \times 0.15 \times 0.80$ |
 | `clothing_vest` | 无袖背心 | `clothing` | $0.45 \times 0.18 \times 0.55$ |
 | `drying_rod` | 晾衣杆 | `clothing`, `storage`, `outdoor` | $1.20 \times 0.45 \times 1.60$ |
+| `hair_acc_bb_clip` | 糖果色BB夹 | `clothing`, `decor` | $0.07 \times 0.02 \times 0.04$ |
+| `hair_acc_bonnet` | 波奈特 | `clothing`, `decor` | $0.26 \times 0.22 \times 0.16$ |
+| `hair_acc_bow_ribbon` | 丝带蝴蝶结 | `clothing`, `decor` | $0.14 \times 0.04 \times 0.12$ |
+| `hair_acc_camellia` | 山茶花发饰 | `clothing`, `decor` | $0.09 \times 0.04 \times 0.09$ |
+| `hair_acc_cat_ears` | 猫耳发箍 | `clothing`, `decor` | $0.21 \times 0.05 \times 0.19$ |
+| `hair_acc_claw_clip` | 鲨鱼抓夹 | `clothing`, `decor` | $0.11 \times 0.06 \times 0.06$ |
+| `hair_acc_hairpin_jade` | 步摇发簪 | `clothing`, `decor` | $0.18 \times 0.03 \times 0.10$ |
+| `hair_acc_hairpin_tassel` | 流苏发钗 | `clothing`, `decor` | $0.12 \times 0.03 \times 0.13$ |
+| `hair_acc_hairpin_wood` | 雕花木簪 | `clothing`, `decor` | $0.17 \times 0.02 \times 0.05$ |
+| `hair_acc_headband_pearl` | 珍珠发箍 | `clothing`, `decor` | $0.20 \times 0.04 \times 0.14$ |
+| `hair_acc_headband_plain` | 简约宽发箍 | `clothing`, `decor` | $0.20 \times 0.05 \times 0.14$ |
+| `hair_acc_lolita_headdress` | Lolita矩形头饰 | `clothing`, `decor` | $0.24 \times 0.09 \times 0.06$ |
+| `hair_acc_lolita_kc` | Lolita发带 | `clothing`, `decor` | $0.24 \times 0.08 \times 0.20$ |
+| `hair_acc_mini_crown` | 迷你皇冠 | `clothing`, `decor` | $0.11 \times 0.11 \times 0.07$ |
+| `hair_acc_mini_top_hat` | 迷你小礼帽 | `clothing`, `decor` | $0.15 \times 0.15 \times 0.11$ |
+| `hair_acc_pearl_clip` | 珍珠一字夹 | `clothing`, `decor` | $0.07 \times 0.02 \times 0.03$ |
+| `hair_acc_scrunchie` | 丝绸大肠发圈 | `clothing`, `decor` | $0.10 \times 0.10 \times 0.04$ |
+| `hair_acc_silk_flower` | 绢花发饰 | `clothing`, `decor` | $0.10 \times 0.04 \times 0.10$ |
+| `hair_acc_veil_clip` | 蕾丝头纱发饰 | `clothing`, `decor` | $0.22 \times 0.14 \times 0.32$ |
+| `hair_acc_velvet_bow` | 丝绒大蝴蝶结 | `clothing`, `decor` | $0.18 \times 0.05 \times 0.14$ |
+| `pants_hanger` | 裤架 | `clothing`, `storage` | $0.34 \times 0.04 \times 0.18$ |
+| `single_bar_drying_rod` | 单棍晾衣杆 | `clothing`, `storage`, `outdoor`, `bathroom` | $1.40 \times 0.06 \times 0.06$ |
+| `sock_clip_rack` | 袜夹 | `clothing`, `storage`, `outdoor` | $0.34 \times 0.34 \times 0.32$ |
+| `wig_head_stand` | 头模 | `clothing`, `decor` | $0.20 \times 0.22 \times 0.42$ |
+| `wig_curly_ponytail` | 卷发马尾假发 | `clothing` | $0.25 \times 0.34 \times 0.50$ |
+| `wig_half_up_wavy` | 半扎卷发假发 | `clothing` | $0.26 \times 0.26 \times 0.50$ |
+| `wig_high_ponytail` | 高马尾假发 | `clothing` | $0.23 \times 0.32 \times 0.48$ |
+| `wig_hime_cut` | 姬发式黑长直假发 | `clothing` | $0.25 \times 0.24 \times 0.54$ |
+| `wig_long_curly_side_bangs` | 斜刘海大波浪假发 | `clothing` | $0.28 \times 0.26 \times 0.54$ |
+| `wig_long_straight_bangs` | 齐刘海黑长直假发 | `clothing` | $0.24 \times 0.24 \times 0.52$ |
+| `wig_long_straight_parted` | 中分长直发假发 | `clothing` | $0.24 \times 0.24 \times 0.52$ |
+| `wig_long_wavy_air_bangs` | 空气刘海长卷发假发 | `clothing` | $0.26 \times 0.26 \times 0.52$ |
+| `wig_low_ponytail` | 温柔低马尾假发 | `clothing` | $0.23 \times 0.28 \times 0.46$ |
+| `wig_medium_layered` | 锁骨层次中长发假发 | `clothing` | $0.24 \times 0.24 \times 0.36$ |
+| `wig_short_bob_bangs` | 齐刘海波波头假发 | `clothing` | $0.23 \times 0.23 \times 0.26$ |
+| `wig_short_curly_bob` | 蛋卷短发假发 | `clothing` | $0.25 \times 0.24 \times 0.28$ |
+| `wig_short_pixie` | 利落短发假发 | `clothing` | $0.22 \times 0.23 \times 0.22$ |
+| `wig_single_braid` | 单侧麻花辫假发 | `clothing` | $0.26 \times 0.25 \times 0.48$ |
+| `wig_twin_braids` | 双麻花辫假发 | `clothing` | $0.32 \times 0.24 \times 0.46$ |
+| `wig_twin_buns` | 双丸子头假发 | `clothing` | $0.32 \times 0.23 \times 0.28$ |
+| `wig_twin_tails_curly` | 螺旋卷双马尾假发 | `clothing` | $0.38 \times 0.26 \times 0.50$ |
+| `wig_twin_tails_short` | 俏皮短双马尾假发 | `clothing` | $0.34 \times 0.24 \times 0.30$ |
+| `wig_twin_tails_straight` | 长直双马尾假发 | `clothing` | $0.36 \times 0.24 \times 0.52$ |
+| `wig_wolf_cut` | 狼尾层次短发假发 | `clothing` | $0.25 \times 0.25 \times 0.34$ |
 | `x_drying_rack` | X形晾衣架 | `clothing`, `storage`, `outdoor` | $1.35 \times 0.58 \times 1.35$ |

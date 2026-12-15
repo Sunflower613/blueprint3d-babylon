@@ -1,0 +1,38 @@
+example/js/EditorUi.js
+  h_784d76c5d0e1d4 67,1237-1238,1263,1270-1271,1280-1282,1299-1311,1378
+example/js/EntityManager.js
+  h_784d76c5d0e1d4 6,12,19-22,232,401-434,524,739,741,1194-1195,1220-1226,1274-1288,1330-1332,1382-1384
+example/js/ViewController.js
+  h_784d76c5d0e1d4 232-249
+skills/create-buildings/references/furniture-catalog.md
+  h_784d76c5d0e1d4 3,459,463,465-466,521-564
+src/core/exporterUtils.js
+  h_784d76c5d0e1d4 151-153
+src/editor/Topology.js
+  h_784d76c5d0e1d4 1259,1413-1414,1502-1736
+src/furniture/clothing.js
+  h_784d76c5d0e1d4 1-3,9-13,28-32,47-51,1290-1805
+src/furniture/clothingAccessories.js
+  h_784d76c5d0e1d4 1-728
+src/furniture/clothingBuilders.js
+  h_784d76c5d0e1d4 1-964
+src/furniture/clothingWigs.js
+  h_784d76c5d0e1d4 1-521
+src/furniture/index.js
+  h_784d76c5d0e1d4 280,282-284,287-290,336-340
+tests/furniture/furniture.test.mjs
+  h_784d76c5d0e1d4 57,70-78
+tests/furniture/newFurnitureAndDryingRod.test.mjs
+  h_784d76c5d0e1d4 452-778
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.8",
+  "base_commit_sha": "cc8b0c9d6b67694b56a576fa0c2887465ecfc17d",
+  "prompts": {},
+  "humans": {
+    "h_784d76c5d0e1d4": {
+      "author": "Sunflower <tangjiao17@h-partners.com>"
+    }
+  }
+}

@@ -19,10 +19,12 @@ export {
   Color3,
   Color4,
   CubeTexture,
+  DefaultRenderingPipeline,
   DirectionalLight,
   DynamicTexture,
   Engine,
   HemisphericLight,
+  ImageProcessingConfiguration,
   Material,
   MaterialPluginBase,
   Matrix,
@@ -34,6 +36,8 @@ export {
   PhotoDome,
   PointerEventTypes,
   PointLight,
+  PostProcessRenderPipelineManagerSceneComponent,
+  RawTexture,
   RenderTargetTexture,
   Ray,
   ReflectionProbe,
@@ -78,6 +82,14 @@ export {
   createBlueprintMaterial,
   createMaterialPalette
 } from '../core/materials.js';
+
+export {
+  SURFACE_DETAIL_PROFILES,
+  normalizeSurfaceDetailLevel,
+  getSceneSurfaceDetailLevel,
+  getSurfaceDetailProfile,
+  setSceneSurfaceDetailLevel
+} from '../core/proceduralSurfaceMaps.js';
 
 export {
   stringifyDXF,

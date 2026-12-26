@@ -1,5 +1,36 @@
-import { AbstractMesh, ArcRotateCamera, Color3, Color4, CubeTexture, DirectionalLight, Engine, HemisphericLight, Matrix, MeshBuilder, Node, Plane, PhotoDome, Scene, ShadowGenerator, Vector3, StandardMaterial, Texture, SKY_TEXTURE_URL, GRASS_TEXTURE_URL, MaterialResolver, createBlueprintMaterial, resolveMaterialAssetDescriptor, shouldIncludeShadowCaster } from '../../src/index.js';
-const BABYLON = { AbstractMesh, ArcRotateCamera, Color3, Color4, CubeTexture, DirectionalLight, Engine, HemisphericLight, Matrix, MeshBuilder, Node, Plane, PhotoDome, Scene, ShadowGenerator, Vector3, StandardMaterial, Texture };
+import { AbstractMesh, ArcRotateCamera, Color3, Color4, CubeTexture, DefaultRenderingPipeline, DirectionalLight, Engine, HemisphericLight, ImageProcessingConfiguration, Matrix, MeshBuilder, Node, Plane, PhotoDome, Scene, ShadowGenerator, Vector3, StandardMaterial, Texture, SKY_TEXTURE_URL, GRASS_TEXTURE_URL, MaterialResolver, createBlueprintMaterial, resolveMaterialAssetDescriptor, setSceneSurfaceDetailLevel, shouldIncludeShadowCaster } from '../../src/index.js';
+const BABYLON = { AbstractMesh, ArcRotateCamera, Color3, Color4, CubeTexture, DefaultRenderingPipeline, DirectionalLight, Engine, HemisphericLight, ImageProcessingConfiguration, Matrix, MeshBuilder, Node, Plane, PhotoDome, Scene, ShadowGenerator, Vector3, StandardMaterial, Texture };
+
+export const RENDER_STRENGTH_PRESETS = Object.freeze({
+  low: Object.freeze({
+    graphicsPreset: 'low',
+    shadowQuality: 'off',
+    reflectionQuality: 'low',
+    surfaceDetail: 'low',
+    postProcess: 'low'
+  }),
+  medium: Object.freeze({
+    graphicsPreset: 'medium',
+    shadowQuality: 'medium',
+    reflectionQuality: 'medium',
+    surfaceDetail: 'medium',
+    postProcess: 'medium'
+  }),
+  high: Object.freeze({
+    graphicsPreset: 'high',
+    shadowQuality: 'high',
+    reflectionQuality: 'medium',
+    surfaceDetail: 'high',
+    postProcess: 'high'
+  }),
+  ultra: Object.freeze({
+    graphicsPreset: 'ultra',
+    shadowQuality: 'ultra',
+    reflectionQuality: 'ultra',
+    surfaceDetail: 'ultra',
+    postProcess: 'ultra'
+  })
+});
 
 const SKYBOX_SIZE = 1000.0;
 const SKYBOX_HORIZON_OFFSET = SKYBOX_SIZE * 0.1;
@@ -144,22 +175,30 @@ export class Viewer3D {
       this.camera.inputs.attached.pointers.buttons = [0, 1];
     }
 
-    // ========== 光照 ==========
-    /** @type {BABYLON.HemisphericLight} 半球光 */
+    // ========== 光照（明亮通透基底 + 轻度暖阳冷天立体分层，保证室内绝不发黑） ==========
+    /** @type {BABYLON.HemisphericLight} 半球环境光（清透浅天光 + 柔和暖灰地面补光） */
     this.hemi = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0, 1, 0), this.scene);
-    this.hemi.intensity = 0.65;
-    this.hemi.groundColor = new BABYLON.Color3(0.55, 0.55, 0.55); // 设定下半球环境光颜色为淡灰色，使所有背光的物体底面与阴影区域受光照亮
-    /** @type {BABYLON.DirectionalLight} 方向光（太阳光） */
-    this.sun = new BABYLON.DirectionalLight('sun', new BABYLON.Vector3(-0.4, -1, -0.5), this.scene);
-    this.sun.position.set(8, 12, 8);
-    this.sun.intensity = 0.60;
+    this.hemi.intensity = 0.72;
+    this.hemi.diffuse = new BABYLON.Color3(0.95, 0.97, 1.0);
+    this.hemi.groundColor = new BABYLON.Color3(0.58, 0.56, 0.54);
+    /** @type {BABYLON.DirectionalLight} 方向光（清澈微暖太阳光） */
+    this.sun = new BABYLON.DirectionalLight('sun', new BABYLON.Vector3(-0.45, -0.92, -0.48).normalize(), this.scene);
+    this.sun.position.set(10, 14, 9);
+    this.sun.intensity = 0.78;
+    this.sun.diffuse = new BABYLON.Color3(1.0, 0.97, 0.92);
+    this.sun.specular = new BABYLON.Color3(1.0, 0.98, 0.94);
 
     // ========== 阴影 ==========
     /** @type {BABYLON.ShadowGenerator} 阴影生成器 */
     this.shadowGenerator = new BABYLON.ShadowGenerator(performanceProfile.shadowMapSize, this.sun);
-    this.shadowGenerator.useBlurExponentialShadowMap = true;
-    this.shadowGenerator.blurKernel = performanceProfile.shadowBlurKernel;
-    this.shadowGenerator.darkness = 0.25; // 避免阴影区域变为纯死黑(#000000)，保留 25% 自然柔和的环境日光
+    this._configureShadowGenerator(this.shadowGenerator, performanceProfile.shadowMapSize >= 1024 ? 'high' : 'medium', performanceProfile.shadowBlurKernel);
+
+    // ========== 色调与后处理管线状态 ==========
+    this.renderPipeline = null;
+    this.postProcessQuality = 'medium';
+    this.surfaceDetailLevel = 'high';
+    this.renderStrength = 'high';
+    this._initImageProcessing();
     // ========== 环境纹理（用于镜面反射） ==========
     // 创建程序化环境纹理，使 kind:'mirror' 材质有可见的反射效果
     this._environmentInitialized = false;
@@ -604,7 +643,20 @@ export class Viewer3D {
 
       const skyLight = BABYLON.Color3.FromHexString(skyLightColor);
       this.hemi.diffuse = skyLight;
-      this.hemi.groundColor = skyLight.scale(0.45);
+      this.hemi.groundColor = skyLight.scale(0.55);
+      if (this.sun) {
+        const skyId = String(skyDescriptor?.id || skyDescriptor?.src || '').toLowerCase();
+        if (skyId.includes('sunset') || skyId.includes('volcano') || skyId.includes('desert')) {
+          this.sun.diffuse = new BABYLON.Color3(1.0, 0.88, 0.72);
+          this.sun.intensity = 0.85;
+        } else if (skyId.includes('starry') || skyId.includes('aurora')) {
+          this.sun.diffuse = new BABYLON.Color3(0.82, 0.88, 1.0);
+          this.sun.intensity = 0.55;
+        } else {
+          this.sun.diffuse = new BABYLON.Color3(1.0, 0.97, 0.92);
+          this.sun.intensity = 0.78;
+        }
+      }
 
       if (this.skybox instanceof BABYLON.PhotoDome || this.skybox.photoTexture !== undefined) {
         const oldTexture = this.skybox.photoTexture;
@@ -754,6 +806,33 @@ export class Viewer3D {
   }
 
   /**
+   * 保持 StandardMaterial 下的自然 sRGB 明亮色调，避免 ACES 曲线压暗中间调
+   * @private
+   */
+  _initImageProcessing() {
+    const config = this.scene?.imageProcessingConfiguration;
+    if (!config) return;
+    config.isEnabled = true;
+    config.toneMappingEnabled = false;
+    config.contrast = 1.0;
+    config.exposure = 1.0;
+  }
+
+  /**
+   * 按档位配置柔和清爽的指数模糊软阴影，保留轻盈明亮的暗部过渡，避免室内发黑与墙角脏影
+   * @private
+   */
+  _configureShadowGenerator(generator, quality, blurKernel = 24) {
+    if (!generator) return;
+    generator.usePercentageCloserFiltering = false;
+    generator.useBlurExponentialShadowMap = true;
+    generator.blurKernel = blurKernel;
+    generator.bias = quality === 'ultra' ? 0.0005 : 0.0008;
+    generator.normalBias = 0.02;
+    generator.darkness = quality === 'ultra' ? 0.30 : (quality === 'high' ? 0.34 : 0.38);
+  }
+
+  /**
    * 设置阴影质量档位 ('ultra' | 'high' | 'medium' | 'off')
    * @param {string} level
    */
@@ -761,6 +840,11 @@ export class Viewer3D {
     const validLevels = ['ultra', 'high', 'medium', 'off'];
     const quality = validLevels.includes(level) ? level : 'high';
     this.shadowQuality = quality;
+
+    const testMap = typeof window !== 'undefined' ? window.testMap : null;
+    if (testMap && typeof testMap.setShadowReceiveScope === 'function') {
+      testMap.setShadowReceiveScope(quality);
+    }
 
     if (!this.shadowGenerator || !this.sun) return;
 
@@ -770,23 +854,165 @@ export class Viewer3D {
     }
 
     const mapSizes = { ultra: 2048, high: 1024, medium: 512 };
-    const blurKernels = { ultra: 48, high: 24, medium: 12 };
+    const blurKernels = { ultra: 32, high: 20, medium: 12 };
     const size = mapSizes[quality] || 1024;
-    const kernel = blurKernels[quality] || 24;
+    const kernel = blurKernels[quality] || 12;
 
     const currentSize = this.shadowGenerator.getShadowMap()?.getSize()?.width;
     if (currentSize !== size) {
       this.shadowGenerator.dispose();
       this.shadowGenerator = new BABYLON.ShadowGenerator(size, this.sun);
-      this.shadowGenerator.useBlurExponentialShadowMap = true;
-      this.shadowGenerator.darkness = 0.25;
     }
-    this.shadowGenerator.blurKernel = kernel;
+    this._configureShadowGenerator(this.shadowGenerator, quality, kernel);
 
-    const testMap = typeof window !== 'undefined' ? window.testMap : null;
     if (testMap && typeof testMap.populateShadowGenerator === 'function') {
       testMap.populateShadowGenerator(this.shadowGenerator, testMap.getCurrentFloorId());
     }
+  }
+
+  /**
+   * 设置材质微表面细节档位 ('ultra' | 'high' | 'medium' | 'low')
+   * 控制程序化法线贴图、反相高光图、涂料微噪点与各向异性过滤
+   * @param {string} level
+   */
+  setSurfaceDetailLevel(level) {
+    const validLevels = ['ultra', 'high', 'medium', 'low'];
+    const detail = validLevels.includes(level) ? level : 'high';
+    this.surfaceDetailLevel = detail;
+
+    if (this.scene && !this.scene.isDisposed) {
+      setSceneSurfaceDetailLevel(this.scene, detail);
+    }
+    const testMap = typeof window !== 'undefined' ? window.testMap : null;
+    if (testMap && typeof testMap.setSurfaceDetailLevel === 'function') {
+      testMap.setSurfaceDetailLevel(detail);
+    }
+  }
+
+  /**
+   * 设置光影后处理档位 ('ultra' | 'high' | 'medium' | 'low' | 'off')
+   * 低/中档零额外 Pass（仅内联 ACES）；高/极高档按需开启半分辨率 Bloom + 静态胶片微颗粒 + 轻暗角
+   * @param {string} level
+   */
+  setPostProcessQuality(level) {
+    const validLevels = ['ultra', 'high', 'medium', 'low', 'off'];
+    const quality = validLevels.includes(level) ? level : 'medium';
+    this.postProcessQuality = quality;
+
+    const shouldEnablePipeline = quality === 'high' || quality === 'ultra';
+    if (!shouldEnablePipeline) {
+      if (this.renderPipeline) {
+        try {
+          this.renderPipeline.dispose();
+        } catch (_ignored) {
+          // 忽略测试或已销毁场景的管线释放异常
+        }
+        this.renderPipeline = null;
+      }
+      this._initImageProcessing();
+      if (this.graphicsPreset) {
+        this._applyGraphicsResolution(this.graphicsPreset);
+      }
+      return;
+    }
+
+    if (!this.scene || !this.camera || this.scene.isDisposed) return;
+    // NullEngine 等无真实 WebGL 上下文环境直接回退内联 ACES
+    const hasWebGL = typeof this.engine?.getCaps === 'function' && !!this.engine._gl;
+    if (!hasWebGL) {
+      this._initImageProcessing();
+      return;
+    }
+
+    if (!this.renderPipeline) {
+      try {
+        this.renderPipeline = new BABYLON.DefaultRenderingPipeline(
+          'blueprintPostProcessPipeline',
+          false,
+          this.scene,
+          [this.camera]
+        );
+      } catch (_ignored) {
+        this.renderPipeline = null;
+        this._initImageProcessing();
+        return;
+      }
+    }
+
+    const pipeline = this.renderPipeline;
+    const isUltra = quality === 'ultra';
+    pipeline.samples = isUltra ? 4 : 2;
+    pipeline.fxaaEnabled = isUltra;
+
+    // 保持自然清透的色彩，不强压暗部、不加暗角、不铺噪点颗粒
+    pipeline.imageProcessingEnabled = true;
+    if (pipeline.imageProcessing) {
+      pipeline.imageProcessing.toneMappingEnabled = false;
+      pipeline.imageProcessing.contrast = 1.03;
+      pipeline.imageProcessing.exposure = 1.02;
+      pipeline.imageProcessing.vignetteEnabled = false;
+    }
+
+    // 高阈值极克制半分辨率 Bloom（仅点亮高光灯具/壁炉/霓虹灯，不影响墙面与地板）
+    pipeline.bloomEnabled = true;
+    pipeline.bloomThreshold = 0.92;
+    pipeline.bloomWeight = isUltra ? 0.18 : 0.14;
+    pipeline.bloomKernel = isUltra ? 56 : 44;
+    pipeline.bloomScale = 0.5;
+
+    // 关闭胶片颗粒，避免纯色墙面与材质发麻发脏
+    pipeline.grainEnabled = false;
+
+    if (this.graphicsPreset) {
+      this._applyGraphicsResolution(this.graphicsPreset);
+    }
+  }
+
+  /**
+   * 批量应用渲染设置对象（先设置后处理，再按需应用分辨率限幅、阴影、反射与材质细节）
+   * @param {Object} [settings={}]
+   */
+  applyRenderSettings(settings = {}) {
+    this.setPostProcessQuality(settings.postProcess ?? 'high');
+    this.setGraphicsPreset(settings.graphicsPreset ?? 'high');
+    this.setShadowQuality(settings.shadowQuality ?? 'high');
+    this.setReflectionQuality(settings.reflectionQuality ?? 'medium');
+    this.setSurfaceDetailLevel(settings.surfaceDetail ?? 'high');
+  }
+
+  /**
+   * 统一设置四档渲染强度总控 ('low' | 'medium' | 'high' | 'ultra')
+   * @param {string} level
+   * @returns {Object} 应用后的细分档位快照
+   */
+  setRenderStrength(level) {
+    const validLevels = ['ultra', 'high', 'medium', 'low'];
+    const strength = validLevels.includes(level) ? level : 'high';
+    this.renderStrength = strength;
+    const preset = RENDER_STRENGTH_PRESETS[strength];
+    this.setPostProcessQuality(preset.postProcess);
+    this.setGraphicsPreset(preset.graphicsPreset);
+    this.setShadowQuality(preset.shadowQuality);
+    this.setReflectionQuality(preset.reflectionQuality);
+    this.setSurfaceDetailLevel(preset.surfaceDetail);
+    return { renderStrength: strength, ...preset };
+  }
+
+  /**
+   * 根据画质预设与后处理开关应用安全的分辨率倍率，防止 2.0x 超采样与后处理叠加爆显存
+   * @private
+   */
+  _applyGraphicsResolution(preset) {
+    if (!this.engine) return;
+    const hasHeavyPostProcess = this.postProcessQuality === 'high' || this.postProcessQuality === 'ultra';
+    let targetDpr = 1.5;
+    if (preset === 'ultra') targetDpr = hasHeavyPostProcess ? 1.5 : 2.0;
+    else if (preset === 'high') targetDpr = hasHeavyPostProcess ? 1.25 : 1.5;
+    else if (preset === 'medium') targetDpr = 1.0;
+    else if (preset === 'low') targetDpr = 0.75;
+
+    this.targetDpr = targetDpr;
+    this.engine.setHardwareScalingLevel(1 / Math.max(0.5, targetDpr));
   }
 
   /**
@@ -797,17 +1023,7 @@ export class Viewer3D {
     const validLevels = ['ultra', 'high', 'medium', 'low'];
     const preset = validLevels.includes(level) ? level : 'high';
     this.graphicsPreset = preset;
-
-    if (!this.engine) return;
-
-    let targetDpr = 1.5;
-    if (preset === 'ultra') targetDpr = 2.0;       // 强制 2.0x 超采样抗锯齿 (超高清)
-    else if (preset === 'high') targetDpr = 1.5;   // 1.5x 高清渲染
-    else if (preset === 'medium') targetDpr = 1.0; // 1.0x 标准渲染
-    else if (preset === 'low') targetDpr = 0.75;  // 0.75x 降低分辨率
-
-    // Babylon.js 通过 setHardwareScalingLevel 设置 WebGL 缓冲区像素比
-    this.engine.setHardwareScalingLevel(1 / Math.max(0.5, targetDpr));
+    this._applyGraphicsResolution(preset);
   }
 
   /**
@@ -815,6 +1031,14 @@ export class Viewer3D {
    */
   dispose() {
     this.clear3DGrid();
+    if (this.renderPipeline) {
+      try {
+        this.renderPipeline.dispose();
+      } catch (_ignored) {
+        // 忽略已释放管线
+      }
+      this.renderPipeline = null;
+    }
     if (this.skybox) this.skybox.dispose();
     if (this.grassLawn) this.grassLawn.dispose();
     this.stopRenderLoop();

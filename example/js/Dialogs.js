@@ -1,6 +1,7 @@
 import { formatTimestamp } from './Store.js';
 import { toggleFirstPerson, exitFirstPerson, updateFirstPersonConfig } from './FirstPersonController.js';
 import { set2DPanSpeed } from './SvgEvents.js';
+import { RENDER_STRENGTH_PRESETS } from './Viewer3D.js';
 import furnitureUploadExampleSource from '../downloads/custom-furniture-example.js?raw';
 import furnitureUploadSkillSource from '../../skills/furniture-upload/SKILL.md?raw';
 import buildingExampleSource from '../downloads/loft-building-example.b3dbuilding.json?raw';
@@ -596,10 +597,30 @@ export function showSettingsModal(appContext = {}) {
   const isFPActive = !!window.firstPersonActive;
   const currentUndoSteps = appContext.store?.getMaxHistory() ?? 80;
   const renderSettings = appContext.renderSettings || {
+    renderStrength: 'high',
     reflectionQuality: 'medium',
     shadowQuality: 'high',
     graphicsPreset: 'high',
+    surfaceDetail: 'high',
+    postProcess: 'high',
   };
+  const inferRenderStrength = (settings) => {
+    for (const [key, preset] of Object.entries(RENDER_STRENGTH_PRESETS)) {
+      if (
+        settings.graphicsPreset === preset.graphicsPreset &&
+        settings.shadowQuality === preset.shadowQuality &&
+        settings.reflectionQuality === preset.reflectionQuality &&
+        (settings.surfaceDetail ?? 'high') === preset.surfaceDetail &&
+        (settings.postProcess ?? 'high') === preset.postProcess
+      ) {
+        return key;
+      }
+    }
+    return 'custom';
+  };
+  const currentRenderStrength = inferRenderStrength(renderSettings);
+  const currentSurfaceDetail = renderSettings.surfaceDetail ?? 'high';
+  const currentPostProcess = renderSettings.postProcess ?? 'high';
 
   backdrop.innerHTML = `
     <div class="custom-modal-container settings-modal-container" role="dialog" aria-modal="true">
@@ -682,6 +703,22 @@ export function showSettingsModal(appContext = {}) {
             <h4 class="panel-section-title">渲染与画质</h4>
             <div class="setting-item">
               <div class="setting-info">
+                <span class="setting-label">高级渲染强度</span>
+                <span class="setting-desc">一键切换四档全局画质与光影质感，低配设备可选极低或标准以保证流畅</span>
+              </div>
+              <div class="setting-control">
+                <select class="settings-select" id="set-render-strength">
+                  <option value="ultra" ${currentRenderStrength === 'ultra' ? 'selected' : ''}>电影级（全开）</option>
+                  <option value="high" ${currentRenderStrength === 'high' ? 'selected' : ''}>高级（质感推荐）</option>
+                  <option value="medium" ${currentRenderStrength === 'medium' ? 'selected' : ''}>标准（均衡）</option>
+                  <option value="low" ${currentRenderStrength === 'low' ? 'selected' : ''}>极低（流畅保底）</option>
+                  <option value="custom" ${currentRenderStrength === 'custom' ? 'selected' : ''}>自定义</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-info">
                 <span class="setting-label">画面质量</span>
                 <span class="setting-desc">控制全局渲染分辨率缩放与画面像素细腻度</span>
               </div>
@@ -697,14 +734,44 @@ export function showSettingsModal(appContext = {}) {
 
             <div class="setting-item">
               <div class="setting-info">
+                <span class="setting-label">材质微表面细节</span>
+                <span class="setting-desc">对木纹、砖石与织物贴图生成平滑去噪的柔和法线起伏与各向异性过滤</span>
+              </div>
+              <div class="setting-control">
+                <select class="settings-select" id="set-surface-detail">
+                  <option value="ultra" ${currentSurfaceDetail === 'ultra' ? 'selected' : ''}>极高（1024柔和法线）</option>
+                  <option value="high" ${currentSurfaceDetail === 'high' ? 'selected' : ''}>高（512柔和法线）</option>
+                  <option value="medium" ${currentSurfaceDetail === 'medium' ? 'selected' : ''}>中（256轻量法线）</option>
+                  <option value="low" ${currentSurfaceDetail === 'low' ? 'selected' : ''}>极低（关闭）</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-info">
+                <span class="setting-label">光影后处理</span>
+                <span class="setting-desc">高/极高开启柔和灯具泛光与抗锯齿；低/中档关闭后处理管线以保证帧率</span>
+              </div>
+              <div class="setting-control">
+                <select class="settings-select" id="set-post-process">
+                  <option value="ultra" ${currentPostProcess === 'ultra' ? 'selected' : ''}>极高（柔光+抗锯齿）</option>
+                  <option value="high" ${currentPostProcess === 'high' ? 'selected' : ''}>高（轻量灯具柔光）</option>
+                  <option value="medium" ${currentPostProcess === 'medium' ? 'selected' : ''}>中（关闭管线）</option>
+                  <option value="low" ${currentPostProcess === 'low' ? 'selected' : ''}>极低（关闭管线）</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-info">
                 <span class="setting-label">阴影质量</span>
-                <span class="setting-desc">控制场景太阳光与建筑阴影贴图的尺寸与柔和度</span>
+                <span class="setting-desc">控制太阳光与建筑柔和阴影贴图的尺寸与模糊细腻度</span>
               </div>
               <div class="setting-control">
                 <select class="settings-select" id="set-shadow-quality">
-                  <option value="ultra" ${renderSettings.shadowQuality === 'ultra' ? 'selected' : ''}>极高</option>
-                  <option value="high" ${renderSettings.shadowQuality === 'high' ? 'selected' : ''}>高</option>
-                  <option value="medium" ${renderSettings.shadowQuality === 'medium' ? 'selected' : ''}>中</option>
+                  <option value="ultra" ${renderSettings.shadowQuality === 'ultra' ? 'selected' : ''}>极高（2048 柔影）</option>
+                  <option value="high" ${renderSettings.shadowQuality === 'high' ? 'selected' : ''}>高（1024 柔影）</option>
+                  <option value="medium" ${renderSettings.shadowQuality === 'medium' ? 'selected' : ''}>中（512 柔影）</option>
                   <option value="off" ${renderSettings.shadowQuality === 'off' ? 'selected' : ''}>关闭</option>
                 </select>
               </div>
@@ -713,7 +780,7 @@ export function showSettingsModal(appContext = {}) {
             <div class="setting-item">
               <div class="setting-info">
                 <span class="setting-label">反射质量</span>
-                <span class="setting-desc">即开启高级渲染，控制地板与镜面材质的动态高阶反射与反射探针精度</span>
+                <span class="setting-desc">控制镜面与金属材质的动态反射与反射探针精度</span>
               </div>
               <div class="setting-control">
                 <select class="settings-select" id="set-reflection-quality">
@@ -1126,6 +1193,47 @@ export function showSettingsModal(appContext = {}) {
     saveCamera();
   });
 
+  const syncRenderStrengthSelector = () => {
+    const strengthEl = backdrop.querySelector('#set-render-strength');
+    renderSettings.renderStrength = inferRenderStrength(renderSettings);
+    if (strengthEl) strengthEl.value = renderSettings.renderStrength;
+  };
+
+  backdrop.querySelector('#set-render-strength')?.addEventListener('change', (e) => {
+    const strength = e.target.value;
+    const preset = RENDER_STRENGTH_PRESETS[strength];
+    if (!preset) return;
+
+    renderSettings.renderStrength = strength;
+    renderSettings.graphicsPreset = preset.graphicsPreset;
+    renderSettings.shadowQuality = preset.shadowQuality;
+    renderSettings.reflectionQuality = preset.reflectionQuality;
+    renderSettings.surfaceDetail = preset.surfaceDetail;
+    renderSettings.postProcess = preset.postProcess;
+
+    const selectGra = backdrop.querySelector('#set-graphics-preset');
+    const selectSha = backdrop.querySelector('#set-shadow-quality');
+    const selectRef = backdrop.querySelector('#set-reflection-quality');
+    const selectSur = backdrop.querySelector('#set-surface-detail');
+    const selectPos = backdrop.querySelector('#set-post-process');
+    if (selectGra) selectGra.value = preset.graphicsPreset;
+    if (selectSha) selectSha.value = preset.shadowQuality;
+    if (selectRef) selectRef.value = preset.reflectionQuality;
+    if (selectSur) selectSur.value = preset.surfaceDetail;
+    if (selectPos) selectPos.value = preset.postProcess;
+
+    const isHighOrUltra = ['ultra', 'high'].includes(preset.reflectionQuality);
+    const advToggle = backdrop.querySelector('#set-adv-render');
+    if (advToggle) advToggle.checked = isHighOrUltra;
+    if (advRenderEl) {
+      advRenderEl.checked = isHighOrUltra;
+      advRenderEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    appContext.viewer3d?.setRenderStrength(strength);
+    saveCamera();
+  });
+
   backdrop.querySelector('#set-reflection-quality')?.addEventListener('change', (e) => {
     renderSettings.reflectionQuality = e.target.value;
     const isHighOrUltra = ['ultra', 'high'].includes(renderSettings.reflectionQuality);
@@ -1136,18 +1244,35 @@ export function showSettingsModal(appContext = {}) {
       advRenderEl.dispatchEvent(new Event('change', { bubbles: true }));
     }
     appContext.viewer3d?.setReflectionQuality(renderSettings.reflectionQuality);
+    syncRenderStrengthSelector();
     saveCamera();
   });
 
   backdrop.querySelector('#set-shadow-quality')?.addEventListener('change', (e) => {
     renderSettings.shadowQuality = e.target.value;
     appContext.viewer3d?.setShadowQuality(renderSettings.shadowQuality);
+    syncRenderStrengthSelector();
     saveCamera();
   });
 
   backdrop.querySelector('#set-graphics-preset')?.addEventListener('change', (e) => {
     renderSettings.graphicsPreset = e.target.value;
     appContext.viewer3d?.setGraphicsPreset(renderSettings.graphicsPreset);
+    syncRenderStrengthSelector();
+    saveCamera();
+  });
+
+  backdrop.querySelector('#set-surface-detail')?.addEventListener('change', (e) => {
+    renderSettings.surfaceDetail = e.target.value;
+    appContext.viewer3d?.setSurfaceDetailLevel(renderSettings.surfaceDetail);
+    syncRenderStrengthSelector();
+    saveCamera();
+  });
+
+  backdrop.querySelector('#set-post-process')?.addEventListener('change', (e) => {
+    renderSettings.postProcess = e.target.value;
+    appContext.viewer3d?.setPostProcessQuality(renderSettings.postProcess);
+    syncRenderStrengthSelector();
     saveCamera();
   });
 
@@ -1289,9 +1414,11 @@ export function showSettingsModal(appContext = {}) {
     appContext.viewer3d?.set3DPanSpeed(cameraSettings.pan3DSpeed);
     appContext.viewer3d?.set3DRotateSpeed(cameraSettings.rotate3DSpeed);
     appContext.viewer3d?.setCameraFOV(cameraSettings.camera3DFov ?? 60);
-    appContext.viewer3d?.setReflectionQuality(renderSettings.reflectionQuality);
-    appContext.viewer3d?.setShadowQuality(renderSettings.shadowQuality);
+    appContext.viewer3d?.setPostProcessQuality(renderSettings.postProcess ?? 'high');
     appContext.viewer3d?.setGraphicsPreset(renderSettings.graphicsPreset);
+    appContext.viewer3d?.setShadowQuality(renderSettings.shadowQuality);
+    appContext.viewer3d?.setReflectionQuality(renderSettings.reflectionQuality);
+    appContext.viewer3d?.setSurfaceDetailLevel(renderSettings.surfaceDetail ?? 'high');
     updateFirstPersonConfig({
       moveSpeedScale: cameraSettings.fpMoveSpeed,
       lookSensitivityScale: cameraSettings.fpLookSensitivity,
@@ -1316,17 +1443,25 @@ export function showSettingsModal(appContext = {}) {
     appContext.viewer3d?.setCameraFOV(60);
     updateFirstPersonConfig({ fovDeg: 75 });
 
+    renderSettings.renderStrength = 'high';
     renderSettings.reflectionQuality = 'medium';
     renderSettings.shadowQuality = 'high';
     renderSettings.graphicsPreset = 'high';
+    renderSettings.surfaceDetail = 'high';
+    renderSettings.postProcess = 'high';
 
-    appContext.viewer3d?.setReflectionQuality('medium');
-    appContext.viewer3d?.setShadowQuality('high');
+    appContext.viewer3d?.setPostProcessQuality('high');
     appContext.viewer3d?.setGraphicsPreset('high');
+    appContext.viewer3d?.setShadowQuality('high');
+    appContext.viewer3d?.setReflectionQuality('medium');
+    appContext.viewer3d?.setSurfaceDetailLevel('high');
 
     appContext.store?.setMaxHistory(80);
 
-    // 同步刷新 3 个下拉框 DOM 界面显示值
+    // 同步刷新渲染设置下拉框 DOM 界面显示值
+    const selectStr = backdrop.querySelector('#set-render-strength');
+    if (selectStr) selectStr.value = inferRenderStrength(renderSettings);
+
     const selectRef = backdrop.querySelector('#set-reflection-quality');
     if (selectRef) selectRef.value = 'medium';
 
@@ -1335,6 +1470,12 @@ export function showSettingsModal(appContext = {}) {
 
     const selectGra = backdrop.querySelector('#set-graphics-preset');
     if (selectGra) selectGra.value = 'high';
+
+    const selectSur = backdrop.querySelector('#set-surface-detail');
+    if (selectSur) selectSur.value = 'high';
+
+    const selectPos = backdrop.querySelector('#set-post-process');
+    if (selectPos) selectPos.value = 'high';
 
     // 同步刷新高级渲染 Toggle 开关
     const toggleAdv = backdrop.querySelector('#set-adv-render');

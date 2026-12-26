@@ -677,6 +677,14 @@ export class EditorFacade {
     this._renderer.setReflectionQuality(level);
   }
 
+  setShadowReceiveScope(level) {
+    this._renderer.setShadowReceiveScope(level);
+  }
+
+  setSurfaceDetailLevel(level) {
+    return this._renderer.setSurfaceDetailLevel(level);
+  }
+
   refreshRendering(options = {}) {
     if (this._previewState !== 'idle') return false;
     this._renderer.build(options);

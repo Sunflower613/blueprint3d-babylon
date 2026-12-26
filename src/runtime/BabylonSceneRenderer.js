@@ -1,6 +1,7 @@
 import { CSG, Color3, MaterialPluginBase, Mesh, MeshBuilder, MirrorTexture, Plane, PointLight, ReflectionProbe, RenderTargetTexture, ShaderLanguage, SpotLight, Texture, TransformNode, Vector3, VertexBuffer, VertexData } from '../core/babylon.js';
 const BABYLON = { CSG, Color3, MaterialPluginBase, Mesh, MeshBuilder, MirrorTexture, Plane, PointLight, ReflectionProbe, RenderTargetTexture, ShaderLanguage, SpotLight, Texture, TransformNode, Vector3, VertexBuffer, VertexData };
 import { createFlatMaterial, createBlueprintMaterial, materialPreviewColor, normalizeMaterialDescriptor } from '../core/materials.js';
+import { setSceneSurfaceDetailLevel } from '../core/proceduralSurfaceMaps.js';
 import { MaterialResolver } from '../domain/MaterialResolver.js';
 import { createBox, createCylinder, createSphere } from '../core/primitives.js';
 import { FURNITURE_DEFINITIONS, FURNITURE_LIST, getFurnitureDefinition, isAppliancePowerOn } from '../furniture/index.js';
@@ -33,6 +34,23 @@ const DEFAULT_FLOOR_COLOR = '#d2b48c';
 const DEFAULT_FLOOR_ID = 'floor_1';
 const DEFAULT_WALL_BASEBOARD_HEIGHT = 0.1;
 const DEFAULT_WALL_WAINSCOT_HEIGHT = 1.0;
+const WALL_BASEBOARD_RELIEF = 0.012;
+const WALL_WAINSCOT_RELIEF = 0.008;
+
+function getWallBandRelief(component) {
+  if (component === 'baseboard') return WALL_BASEBOARD_RELIEF;
+  if (component === 'wainscot') return WALL_WAINSCOT_RELIEF;
+  return 0;
+}
+
+function isOpaqueShadowReceiverMaterial(material) {
+  if (!material) return true;
+  if (material.disableLighting) return false;
+  if (typeof material.alpha === 'number' && material.alpha < 0.9) return false;
+  const kind = material.metadata?.blueprintMaterial?.kind;
+  if (kind === 'glass' || kind === 'stained-glass' || kind === 'emissive') return false;
+  return true;
+}
 
 const WALL_SURFACE_FIELD_MAP = MaterialResolver.WALL_SURFACE_FIELD_MAP;
 
@@ -96,7 +114,7 @@ function wallPoint(wall, t) {
   };
 }
 
-function normalizeWallSegmentMesh(mesh) {
+function normalizeWallSegmentMesh(mesh, receiveShadows = false) {
   if (!mesh) return mesh;
   const positions = mesh.getVerticesData(BABYLON.VertexBuffer.PositionKind);
   const indices = mesh.getIndices();
@@ -105,7 +123,7 @@ function normalizeWallSegmentMesh(mesh) {
     BABYLON.VertexData.ComputeNormals(positions, indices, normals);
     mesh.setVerticesData(BABYLON.VertexBuffer.NormalKind, normals);
   }
-  mesh.receiveShadows = false;
+  mesh.receiveShadows = !!receiveShadows && isOpaqueShadowReceiverMaterial(mesh.material);
   mesh.doNotSyncBoundingInfo = false;
   mesh.refreshBoundingInfo();
   return mesh;
@@ -323,6 +341,7 @@ export class BabylonSceneRenderer {
     this.colliders = [];
     this.materialCache = new Map();
     this.enableAdvancedRendering = false;
+    this.shadowReceiveScope = options.shadowReceiveScope || 'high';
     this.renderingEnabled = options.renderingEnabled !== false;
     this._disposed = false;
     this._readyTasks = new Set();
@@ -690,6 +709,56 @@ export class BabylonSceneRenderer {
     } else {
       this.setAdvancedRendering(false);
     }
+  }
+
+  shouldWallReceiveShadows() {
+    // 双半厚拼接墙体在开启接影时易产生室内自阴影发黑脏斑，仅保持地板与草地干净接影
+    return false;
+  }
+
+  shouldFurnitureReceiveShadows() {
+    // 家具仅在极高档可选接影或默认关闭以防止室内压黑
+    return false;
+  }
+
+  /**
+   * 按阴影质量档位热更新墙体、楼梯和家具的阴影接收状态
+   * @param {'off'|'low'|'medium'|'high'|'ultra'} level
+   */
+  setShadowReceiveScope(level) {
+    const validLevels = ['off', 'low', 'medium', 'high', 'ultra'];
+    this.shadowReceiveScope = validLevels.includes(level) ? level : 'high';
+    const wallReceive = this.shouldWallReceiveShadows();
+    const furnitureReceive = this.shouldFurnitureReceiveShadows();
+
+    this.wallNodes.forEach((group) => {
+      if (!group || group.isDisposed?.()) return;
+      group.getChildMeshes(false).forEach((mesh) => {
+        mesh.receiveShadows = wallReceive && isOpaqueShadowReceiverMaterial(mesh.material);
+      });
+    });
+
+    this.stairNodes.forEach((group) => {
+      if (!group || group.isDisposed?.()) return;
+      group.getChildMeshes(false).forEach((mesh) => {
+        mesh.receiveShadows = furnitureReceive && isOpaqueShadowReceiverMaterial(mesh.material);
+      });
+    });
+
+    this.itemNodes.forEach((node) => {
+      if (!node || node.isDisposed?.()) return;
+      node.getChildMeshes(false).forEach((mesh) => {
+        mesh.receiveShadows = furnitureReceive && isOpaqueShadowReceiverMaterial(mesh.material);
+      });
+    });
+  }
+
+  /**
+   * 设置场景材质微表面细节档位（程序化法线/高光图及各向异性过滤）
+   * @param {'low'|'medium'|'high'|'ultra'} level
+   */
+  setSurfaceDetailLevel(level) {
+    return setSceneSurfaceDetailLevel(this.scene, level);
   }
 
   requestReflectionTexturesUpdate() {
@@ -1763,16 +1832,19 @@ export class BabylonSceneRenderer {
         const fullHeight = band.yEnd - band.yStart;
         const localX = (X_min + X_max) / 2;
         const localY = (band.yStart + band.yEnd) / 2;
+        const relief = getWallBandRelief(band.component);
+        const bandDepth = T / 2 + relief;
+        const normalOffset = T / 4 + relief / 2;
         const material = getWallFaceMaterial(side, band.component);
         const baseMesh = BABYLON.MeshBuilder.CreateBox(`wall_profiled_${wall.id}_${side}_${band.component}`, {
           width: fullWidth,
           height: fullHeight,
-          depth: T / 2
+          depth: bandDepth
         }, this.scene);
         baseMesh.position.set(
-          x1 + localX * ux + normalSign * (T / 4) * nx,
+          x1 + localX * ux + normalSign * normalOffset * nx,
           wallBaseY + localY,
-          z1 + localX * uz + normalSign * (T / 4) * nz
+          z1 + localX * uz + normalSign * normalOffset * nz
         );
         baseMesh.rotation.y = angle;
         baseMesh.material = material;
@@ -1844,7 +1916,7 @@ export class BabylonSceneRenderer {
         }
         const result = wallCSG.toMesh(`wall_profiled_result_${wall.id}_${side}_${band.component}`, material, this.scene);
         baseMesh.dispose();
-        normalizeWallSegmentMesh(result);
+        normalizeWallSegmentMesh(result, this.shouldWallReceiveShadows());
         mapWallSegmentUV(result, wallUvOptions);
         result.setParent(wallGroup);
         result.metadata = { blueprintWallId: wall.id, side, wallComponent: band.component };
@@ -1870,15 +1942,18 @@ export class BabylonSceneRenderer {
 
           const localX = (box.xStart + box.xEnd) / 2;
           const localY = (yStart + yEnd) / 2;
+          const relief = getWallBandRelief(band.component);
+          const bandDepth = T / 2 + relief;
+          const normalOffset = T / 4 + relief / 2;
           const matFront = getWallFaceMaterial('front', band.component);
           const matBack = getWallFaceMaterial('back', band.component);
 
           let subMeshFront = BABYLON.MeshBuilder.CreateBox(`wall_sub_${wall.id}_${idx}_${band.component}_f`, {
             width: width,
             height: height,
-            depth: T / 2
+            depth: bandDepth
           }, this.scene);
-          subMeshFront.position.set(x1 + localX * ux + (T / 4) * nx, wallBaseY + localY, z1 + localX * uz + (T / 4) * nz);
+          subMeshFront.position.set(x1 + localX * ux + normalOffset * nx, wallBaseY + localY, z1 + localX * uz + normalOffset * nz);
           subMeshFront.rotation.y = angle;
           subMeshFront.material = matFront;
 
@@ -1895,7 +1970,7 @@ export class BabylonSceneRenderer {
             finalSubMeshFront = subCSG.toMesh(`wall_sub_mitered_${wall.id}_${idx}_${band.component}_f`, matFront, this.scene);
             subMeshFront.dispose();
           }
-          normalizeWallSegmentMesh(finalSubMeshFront);
+          normalizeWallSegmentMesh(finalSubMeshFront, this.shouldWallReceiveShadows());
           mapWallSegmentUV(finalSubMeshFront, wallUvOptions);
           finalSubMeshFront.setParent(wallGroup);
           finalSubMeshFront.metadata = { blueprintWallId: wall.id, side: 'front', wallComponent: band.component };
@@ -1904,9 +1979,9 @@ export class BabylonSceneRenderer {
           let subMeshBack = BABYLON.MeshBuilder.CreateBox(`wall_sub_${wall.id}_${idx}_${band.component}_b`, {
             width: width,
             height: height,
-            depth: T / 2
+            depth: bandDepth
           }, this.scene);
-          subMeshBack.position.set(x1 + localX * ux - (T / 4) * nx, wallBaseY + localY, z1 + localX * uz - (T / 4) * nz);
+          subMeshBack.position.set(x1 + localX * ux - normalOffset * nx, wallBaseY + localY, z1 + localX * uz - normalOffset * nz);
           subMeshBack.rotation.y = angle;
           subMeshBack.material = matBack;
 
@@ -1923,7 +1998,7 @@ export class BabylonSceneRenderer {
             finalSubMeshBack = subCSG.toMesh(`wall_sub_mitered_${wall.id}_${idx}_${band.component}_b`, matBack, this.scene);
             subMeshBack.dispose();
           }
-          normalizeWallSegmentMesh(finalSubMeshBack);
+          normalizeWallSegmentMesh(finalSubMeshBack, this.shouldWallReceiveShadows());
           mapWallSegmentUV(finalSubMeshBack, wallUvOptions);
           finalSubMeshBack.setParent(wallGroup);
           finalSubMeshBack.metadata = { blueprintWallId: wall.id, side: 'back', wallComponent: band.component };
@@ -2232,6 +2307,10 @@ export class BabylonSceneRenderer {
       const height = this.document.getStairsAutoHeight(stairs);
 
       buildStairsGeometry(this, group, stairs, material, width, depth, height, steps);
+      const stairReceive = this.shouldFurnitureReceiveShadows();
+      group.getChildMeshes(false).forEach((mesh) => {
+        mesh.receiveShadows = stairReceive && isOpaqueShadowReceiverMaterial(mesh.material);
+      });
 
       this.stairNodes.set(stairs.id, group);
     });
@@ -2623,6 +2702,11 @@ export class BabylonSceneRenderer {
           this.applyReflectionToMesh(mirrorMesh, item.id, node);
         }
       });
+    });
+
+    const furnitureReceive = this.shouldFurnitureReceiveShadows();
+    node.getChildMeshes(false).forEach((childMesh) => {
+      childMesh.receiveShadows = furnitureReceive && isOpaqueShadowReceiverMaterial(childMesh.material);
     });
 
     this.itemNodes.set(item.id, node);

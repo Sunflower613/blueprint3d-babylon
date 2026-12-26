@@ -2,6 +2,7 @@ import { Color3, DynamicTexture, Material, StandardMaterial, Texture } from './b
 import { DEFAULT_MATERIAL_PACKS } from './materialCatalog.js';
 import { MaterialResolver, isSingleTileTexture } from '../domain/MaterialResolver.js';
 import { resolveMaterialAssetDescriptor, toSameOriginUrl } from './materialAssets.js';
+import { applySurfaceDetailToMaterial, getSceneSurfaceDetailLevel, getSurfaceDetailProfile } from './proceduralSurfaceMaps.js';
 
 const BABYLON = { Color3, DynamicTexture, Material, StandardMaterial, Texture };
 
@@ -422,9 +423,27 @@ export function createBlueprintMaterial(scene, name, descriptor, options = {}) {
   }
 
   const material = createFlatMaterial(scene, name, finalBaseColor, options);
+  const surfaceHeight = Number(options.surfaceHeight) > 0
+    ? Number(options.surfaceHeight)
+    : Number(options.surfaceDepth);
+  const allowPaintMicroNoise = normalized.kind === 'color'
+    && !options.emissive
+    && !options.disableLighting
+    && (
+      options.flatShading === false
+      || options.isFloor
+      || normalized.category === 'paint'
+      || String(normalized.id || '').startsWith('paint-')
+    );
   material.metadata = {
     ...(material.metadata || {}),
-    blueprintMaterial: normalized
+    blueprintMaterial: normalized,
+    blueprintSurfaceConfig: {
+      allowPaintMicroNoise,
+      surfaceWidth: Number(options.surfaceWidth) || 0,
+      surfaceHeight: Number(surfaceHeight) || 0,
+      baseSpecularColor: material.specularColor ? material.specularColor.clone() : new BABYLON.Color3(0, 0, 0)
+    }
   };
 
   if (normalized.kind === 'color' && normalized.alpha !== undefined && options.alpha === undefined) {
@@ -512,10 +531,15 @@ export function createBlueprintMaterial(scene, name, descriptor, options = {}) {
       if (!material.isDisposed) {
         material.diffuseColor = resolvedFloorColor;
         material.diffuseTexture = texture;
+        applySurfaceDetailToMaterial(scene, material);
       } else if (texture && !texture.isDisposed) {
         texture.dispose();
       }
     };
+
+    const currentDetailProfile = getSurfaceDetailProfile(getSceneSurfaceDetailLevel(scene));
+    texture.anisotropicFilteringLevel = currentDetailProfile.anisotropy;
+    material.metadata.blueprintSurfaceConfig.baseTexture = baseTexture;
 
     if (baseTexture.isReady()) {
       applyTextureToMaterial();
@@ -528,8 +552,12 @@ export function createBlueprintMaterial(scene, name, descriptor, options = {}) {
     material.diffuseTexture = texture;
 
     if (!normalized.reflective) {
-      material.specularColor = options.specularColor || new BABYLON.Color3(0.08, 0.08, 0.08);
+      const defaultSpec = options.specularColor || new BABYLON.Color3(0.08, 0.08, 0.08);
+      material.specularColor = defaultSpec;
+      material.metadata.blueprintSurfaceConfig.baseSpecularColor = defaultSpec.clone();
     }
+  } else if (allowPaintMicroNoise) {
+    applySurfaceDetailToMaterial(scene, material);
   }
 
   return material;

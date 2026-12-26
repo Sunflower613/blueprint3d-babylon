@@ -498,7 +498,7 @@ let viewer3DHandles = null;
 const initialLocalSave = readLocalSave();
 
 let cameraSettings = { pan2DSpeed: 1.0, pan3DSpeed: 1.0, rotate3DSpeed: 1.0, camera3DFov: 60, fpMoveSpeed: 1.0, fpLookSensitivity: 1.0, fpFov: 75 };
-let renderSettings = { reflectionQuality: 'medium', shadowQuality: 'high', graphicsPreset: 'high' };
+let renderSettings = { renderStrength: 'high', reflectionQuality: 'medium', shadowQuality: 'high', graphicsPreset: 'high', surfaceDetail: 'high', postProcess: 'high' };
 
 if (initialLocalSave.uiState?.cameraSettings) cameraSettings = { ...cameraSettings, ...initialLocalSave.uiState.cameraSettings };
 if (initialLocalSave.uiState?.renderSettings) renderSettings = { ...renderSettings, ...initialLocalSave.uiState.renderSettings };
@@ -509,9 +509,7 @@ function applyCameraSettings() {
     viewer3d.set3DPanSpeed(cameraSettings.pan3DSpeed);
     viewer3d.set3DRotateSpeed(cameraSettings.rotate3DSpeed);
     viewer3d.setCameraFOV(cameraSettings.camera3DFov ?? 60);
-    viewer3d.setReflectionQuality(renderSettings.reflectionQuality);
-    viewer3d.setShadowQuality(renderSettings.shadowQuality);
-    viewer3d.setGraphicsPreset(renderSettings.graphicsPreset);
+    viewer3d.applyRenderSettings(renderSettings);
   }
   updateFirstPersonConfig({ moveSpeedScale: cameraSettings.fpMoveSpeed, lookSensitivityScale: cameraSettings.fpLookSensitivity, fovDeg: cameraSettings.fpFov ?? 75 });
 }

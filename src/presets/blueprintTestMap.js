@@ -242,6 +242,19 @@ export class Blueprint3DTestMap extends BlueprintRegistry {
     }
   }
 
+  setShadowReceiveScope(level) {
+    if (this.renderer) {
+      this.renderer.setShadowReceiveScope(level);
+    }
+  }
+
+  setSurfaceDetailLevel(level) {
+    if (this.renderer) {
+      return this.renderer.setSurfaceDetailLevel(level);
+    }
+    return 'high';
+  }
+
   /** @returns {Object} 渲染器的核心材质集合 */
   get materials() {
     return this.renderer.materials;

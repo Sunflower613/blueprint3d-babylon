@@ -3,6 +3,7 @@
 // guarantees that the component patches the exact ShadowGenerator class
 // exported by this runtime bundle.
 export { ShadowGeneratorSceneComponent } from '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent.js';
+export { PostProcessRenderPipelineManagerSceneComponent } from '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent.js';
 
 export { Engine } from '@babylonjs/core/Engines/engine.js';
 export { Scene } from '@babylonjs/core/scene.js';
@@ -23,10 +24,13 @@ export { Material } from '@babylonjs/core/Materials/material.js';
 export { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase.js';
 export { ShaderLanguage } from '@babylonjs/core/Materials/shaderLanguage.js';
 export { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
+export { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration.js';
+export { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';
 export { CubeTexture } from '@babylonjs/core/Materials/Textures/cubeTexture.js';
 export { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture.js';
 export { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture.js';
 export { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js';
+export { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 export { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 export { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
 export { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
@@ -48,6 +52,15 @@ import '@babylonjs/core/Culling/ray.js';
 import '@babylonjs/core/Rendering/outlineRenderer.js';
 import '@babylonjs/core/Shaders/outline.vertex.js';
 import '@babylonjs/core/Shaders/outline.fragment.js';
+import '@babylonjs/core/Shaders/postprocess.vertex.js';
+import '@babylonjs/core/Shaders/pass.fragment.js';
+import '@babylonjs/core/Shaders/imageProcessing.fragment.js';
+import '@babylonjs/core/Shaders/extractHighlights.fragment.js';
+import '@babylonjs/core/Shaders/bloomMerge.fragment.js';
+import '@babylonjs/core/Shaders/kernelBlur.vertex.js';
+import '@babylonjs/core/Shaders/kernelBlur.fragment.js';
+import '@babylonjs/core/Shaders/grain.fragment.js';
+import '@babylonjs/core/Shaders/fxaa.fragment.js';
 import '@babylonjs/core/Misc/screenshotTools.js';
 import '@babylonjs/core/XR/features/WebXRLayers.js';
 
@@ -56,6 +69,8 @@ import '@babylonjs/core/Engines/Extensions/engine.alpha.js';
 import '@babylonjs/core/Engines/Extensions/engine.rawTexture.js';
 import '@babylonjs/core/Engines/Extensions/engine.readTexture.js';
 import '@babylonjs/core/Engines/Extensions/engine.dynamicBuffer.js';
+import '@babylonjs/core/Engines/Extensions/engine.dynamicTexture.js';
+import '@babylonjs/core/Engines/Extensions/engine.multiRender.js';
 import '@babylonjs/core/Engines/Extensions/engine.cubeTexture.js';
 import '@babylonjs/core/Engines/Extensions/engine.renderTarget.js';
 import '@babylonjs/core/Engines/Extensions/engine.renderTargetTexture.js';
